@@ -1,0 +1,33 @@
+name: changelog
+
+on:
+  pull_request:
+    # The workflow file is listed too, so a pull request that changes the check still runs it.
+    paths:
+      - 'CHANGELOG.md'
+      - 'scripts/changelog-convert.py'
+      - 'scripts/test/changelog-convert-test.sh'
+      - '.github/workflows/changelog.yml'
+
+# The test only reads the checkout and writes to a temporary directory.
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The test adds temporary worktrees and never pushes, so the token does not need to
+          # stay in .git/config.
+          persist-credentials: false
+          # changelog-convert-test.sh runs changelog-convert.py, which reads CHANGES.txt out
+          # of history and checks every comparison link against a real tag. A default
+          # checkout carries neither. The script refuses to run without them rather than
+          # reporting a clean file it never checked, so the job would fail on a shallow one.
+          fetch-depth: 0
+      # Checks the committed CHANGELOG.md against the format's rules, the tags its links name
+      # and the issue references of CHANGES.txt, and checks that each rule rejects a broken file.
+      - name: Test the changelog
+        run: scripts/test/changelog-convert-test.sh
