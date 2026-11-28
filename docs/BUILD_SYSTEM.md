@@ -81,6 +81,9 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 -PskipErrorProne=true         # Skip Error Prone checks
 -PskipModernizer=true         # Skip the Modernizer audit
 -PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
+-PskipApiCompatibility=true   # Skip the japicmp API compatibility check
+-PfailOnApiCompatibility=true # Fail on API incompatibilities (default: false, report only)
+-PapiBaselineVersion=7.12.0   # Release the API is compared with (default: 7.12.0)
 ```
 
 ### Viewing All Parameters
@@ -416,6 +419,9 @@ Automatically publishes snapshots on every push to master:
 
 # List legacy API usages in production classes
 ./gradlew --no-parallel modernizer --rerun
+
+# Compare the published jar's API with the last release
+./gradlew :testng:japicmp
 ```
 
 The `modernizer` task runs [Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin).
@@ -432,6 +438,18 @@ prints no warnings. `--rerun` makes Gradle run each `modernizer` task again.
 
 Use `-PfailOnModernizer=true` to make a violation fail the build. Use `--no-parallel` to keep the
 warnings of different modules apart.
+
+`:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
+release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
+every package either jar exports in its OSGi `Export-Package` header, internal ones included, and
+fails on a class it cannot load rather than ignore it. Each side carries its own dependencies,
+optional features included. The reports are `testng/build/reports/japicmp/index.html`,
+`report.md` and `report.xml`; the first two list binary and source incompatibilities in separate
+sections. It only reports until `-PfailOnApiCompatibility=true`, which makes either kind fail the
+task. CI runs it in the `rewrite` job and uploads the reports as the `japicmp-report` artifact.
+`compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
+`build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
+`testng.api-compatibility.gradle.kts` next to it.
 
 ### Viewing Configuration
 
