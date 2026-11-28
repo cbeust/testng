@@ -111,7 +111,12 @@ fun readApiIncompatibilities(xmlReport: File): List<ApiIncompatibility> {
         }
 }
 
-private val OWNERS = setOf("class", "constructor", "method", "field", "superclass", "interface", "annotation")
+/** Whether a japicmp XML report lists any class, that is, with `onlyModified`, any changed class. */
+fun hasChangedClasses(xmlReport: File): Boolean =
+    DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlReport)
+        .getElementsByTagName("class").length > 0
+
+private val OWNERS =setOf("class", "constructor", "method", "field", "superclass", "interface", "annotation")
 
 private fun Element.describe(): String = when (tagName) {
     "class" -> "class"
@@ -184,14 +189,28 @@ class ApiCompatibilitySummary(
     private val blocking: Boolean,
 ) : Action<Task> {
     override fun execute(task: Task) {
-        val incompatibilities = readApiIncompatibilities(xmlReport.get().asFile)
+        val xml = xmlReport.get().asFile
+        val incompatibilities = readApiIncompatibilities(xml)
+        // With onlyModified, the stock reports write no results nor table of contents when no
+        // class changed; the summary then goes before their footer.
+        val unchanged = !hasChangedClasses(xml)
 
         val markdown = markdownReport.get().asFile
         markdown.writeText(
-            markdown.readText().insertBefore("\n## Results", "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities))
+            markdown.readText().insertBefore(
+                "\n## Results",
+                "\n___\n".takeIf { unchanged },
+                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities),
+            )
         )
         val html = htmlReport.get().asFile
-        html.writeText(html.readText().insertBefore("<div class=\"toc\"", apiIncompatibilitySummaryHtml(incompatibilities)))
+        html.writeText(
+            html.readText().insertBefore(
+                "<div class=\"toc\"",
+                "</body>".takeIf { unchanged },
+                apiIncompatibilitySummaryHtml(incompatibilities),
+            )
+        )
 
         val binary = incompatibilities.count { !it.binaryCompatible }
         val source = incompatibilities.count { !it.sourceCompatible }
@@ -205,12 +224,15 @@ class ApiCompatibilitySummary(
         task.logger.warn("API compatibility (report only): $message")
     }
 
-    /** Fails rather than drop the section when the stock report changes its layout. */
-    private fun String.insertBefore(anchor: String, text: String): String {
-        val at = indexOf(anchor)
-        if (at < 0) {
-            throw GradleException("japicmp report layout changed: '$anchor' not found")
-        }
+    /**
+     * Inserts [text] before the first [anchor], or before the last [fallback] when [anchor] is
+     * missing and a fallback is given. Fails rather than drop the section when the stock report
+     * changes its layout.
+     */
+    private fun String.insertBefore(anchor: String, fallback: String?, text: String): String {
+        val at = indexOf(anchor).takeIf { it >= 0 }
+            ?: fallback?.let { lastIndexOf(it) }?.takeIf { it >= 0 }
+            ?: throw GradleException("japicmp report layout changed: '${fallback ?: anchor}' not found")
         return substring(0, at) + text + substring(at)
     }
 }

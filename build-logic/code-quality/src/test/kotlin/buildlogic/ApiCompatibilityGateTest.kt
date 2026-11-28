@@ -96,10 +96,45 @@ class ApiCompatibilityGateTest {
         assertTrue(gate.markdown.contains("| Added  | **`public`** |          | **`void`** | **`added`**() |"), gate.markdown)
     }
 
+    @Test
+    fun checkedExceptionAddedIsASourceIncompatibilityOnly() {
+        val gate = runGate(
+            v1 = "public class Api { public void run() {} }",
+            v2 = "public class Api { public void run() throws Exception {} }",
+        )
+        gate.assertFailed(binary = 0, source = 1)
+        gate.assertIncompatibilities(
+            ApiIncompatibility("fixture.Api", "method run()", "METHOD_NOW_THROWS_CHECKED_EXCEPTION", true, false),
+        )
+        val row = "| `fixture.Api` | `method run()` | METHOD_NOW_THROWS_CHECKED_EXCEPTION |"
+        val binarySection = gate.markdown.substringAfter("## Binary incompatibilities (0)")
+            .substringBefore("## Source incompatibilities")
+        assertTrue(binarySection.contains("None."), gate.markdown)
+        assertTrue(!binarySection.contains(row), gate.markdown)
+        assertTrue(gate.markdown.substringAfter("## Source incompatibilities (1)").contains(row), gate.markdown)
+    }
+
+    @Test
+    fun identicalApisPassTheGateWithEmptySections() {
+        val api = "public class Api { public void kept() {} }"
+        val gate = runGate(v1 = api, v2 = api, expectFailure = false)
+        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+        gate.assertIncompatibilities()
+        assertTrue(gate.markdown.contains("## Binary incompatibilities (0)"), gate.markdown)
+        assertTrue(gate.markdown.contains("## Source incompatibilities (0)"), gate.markdown)
+        assertTrue(gate.html.contains("<h2>Binary incompatibilities (0)</h2>"), gate.html)
+        assertTrue(gate.html.contains("<h2>Source incompatibilities (0)</h2>"), gate.html)
+        // No results section to anchor on: the summary goes before the stock footer.
+        assertTrue(gate.markdown.indexOf("## Source incompatibilities (0)") < gate.markdown.indexOf("*Generated on"), gate.markdown)
+        assertTrue(gate.html.indexOf("</div>\n</body>") > gate.html.indexOf("Source incompatibilities (0)"), gate.html)
+    }
+
     private class Gate(val result: BuildResult, reports: File) {
         val xmlFile = File(reports, "report.xml")
         val xml = xmlFile.readText()
+        val incompatibilities = readApiIncompatibilities(xmlFile)
         val markdown = File(reports, "report.md").readText()
+        val html = File(reports, "index.html").readText()
 
         fun assertFailed(binary: Int, source: Int) {
             assertEquals(result.task(":japicmp")?.outcome, TaskOutcome.FAILED, result.output)
@@ -111,7 +146,7 @@ class ApiCompatibilityGateTest {
 
         /** The report's incompatible changes are exactly [expected], each also listed in report.md. */
         fun assertIncompatibilities(vararg expected: ApiIncompatibility) {
-            assertEquals(readApiIncompatibilities(xmlFile), expected.toList(), xml)
+            assertEquals(incompatibilities, expected.toList(), xml)
             for (it in expected) {
                 val row = "| `${it.className}` | `${it.element}` | ${it.change} |"
                 val rows = markdown.lines().count { line -> line == row }
@@ -120,21 +155,28 @@ class ApiCompatibilityGateTest {
         }
     }
 
-    /** Builds `fixture.Api` from [v1] and [v2] into two jars, then runs the blocking gate on them. */
+    /**
+     * Builds `fixture.Api` from [v1] and [v2] into two jars, then runs the blocking gate on them.
+     * The fixture directory is deleted once its reports are read.
+     */
     private fun runGate(v1: String, v2: String, expectFailure: Boolean = true): Gate {
         val project = Files.createTempDirectory("api-compatibility-gate").toFile()
-        File(project, "settings.gradle.kts").writeText("rootProject.name = \"fixture\"\n")
-        File(project, "build.gradle.kts").writeText(BUILD_SCRIPT)
-        for ((version, source) in listOf("v1" to v1, "v2" to v2)) {
-            File(project, "src/$version/java/fixture/Api.java").apply { parentFile.mkdirs() }
-                .writeText("package fixture;\n\n$source\n")
+        try {
+            File(project, "settings.gradle.kts").writeText("rootProject.name = \"fixture\"\n")
+            File(project, "build.gradle.kts").writeText(BUILD_SCRIPT)
+            for ((version, source) in listOf("v1" to v1, "v2" to v2)) {
+                File(project, "src/$version/java/fixture/Api.java").apply { parentFile.mkdirs() }
+                    .writeText("package fixture;\n\n$source\n")
+            }
+            val runner = GradleRunner.create()
+                .withProjectDir(project)
+                .withPluginClasspath()
+                .withArguments("--stacktrace", "japicmp")
+            val result = if (expectFailure) runner.buildAndFail() else runner.build()
+            return Gate(result, File(project, "build/reports/japicmp"))
+        } finally {
+            project.deleteRecursively()
         }
-        val runner = GradleRunner.create()
-            .withProjectDir(project)
-            .withPluginClasspath()
-            .withArguments("--stacktrace", "japicmp")
-        val result = if (expectFailure) runner.buildAndFail() else runner.build()
-        return Gate(result, File(project, "build/reports/japicmp"))
     }
 
     private companion object {
