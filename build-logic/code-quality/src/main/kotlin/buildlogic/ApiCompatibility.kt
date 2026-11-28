@@ -35,11 +35,14 @@ import org.w3c.dom.Node
  *   sub-packages); empty compares every class. Classes outside them must still be on the
  *   classpaths, since japicmp loads them when an included class extends or uses them.
  * @param reportDirectory where `index.html`, `report.md` and `report.xml` are written.
+ * @param osgiExportedPackages packages exported through OSGi `Export-Package`; when given, each
+ *   summary row says whether its class's package is one of them. Null leaves the column out.
  */
 fun JapicmpTask.configureApiCompatibilityGate(
     blocking: Boolean,
     packages: Provider<List<String>>,
     reportDirectory: Provider<Directory>,
+    osgiExportedPackages: Provider<List<String>>? = null,
 ) {
     accessModifier.set("protected")
     ignoreMissingClasses.set(false)
@@ -61,7 +64,7 @@ fun JapicmpTask.configureApiCompatibilityGate(
 
     doLast(
         "summarise and gate API incompatibilities",
-        ApiCompatibilitySummary(xmlOutputFile, mdOutputFile, htmlOutputFile, blocking),
+        ApiCompatibilitySummary(xmlOutputFile, mdOutputFile, htmlOutputFile, blocking, osgiExportedPackages),
     )
 }
 
@@ -134,24 +137,45 @@ private fun Element.describe(): String = when (tagName) {
     else -> "annotation ${getAttribute("fullyQualifiedName")}"
 }
 
-/** The binary and source sections, as Markdown. */
-fun apiIncompatibilitySummaryMarkdown(incompatibilities: List<ApiIncompatibility>): String = buildString {
+/**
+ * The binary and source sections, as Markdown.
+ *
+ * @param osgiExportedPackages when given, each row says whether its class's package is one of
+ *   them, in an `OSGi-exported` column; when null, the column is left out.
+ */
+fun apiIncompatibilitySummaryMarkdown(
+    incompatibilities: List<ApiIncompatibility>,
+    osgiExportedPackages: List<String>? = null,
+): String = buildString {
+    val osgi = osgiExportedPackages?.toSet()
     for ((title, selected) in sections(incompatibilities)) {
         append("## $title (${selected.size})\n\n")
         if (selected.isEmpty()) {
             append("None.\n\n")
             continue
         }
-        append("| Type | Element | Change |\n|------|---------|--------|\n")
+        append("| Type | Element | Change |")
+        append(if (osgi == null) "\n" else " OSGi-exported |\n")
+        append("|------|---------|--------|")
+        append(if (osgi == null) "\n" else "---------------|\n")
         for (it in selected) {
-            append("| `${it.className}` | `${it.element}` | ${it.change} |\n")
+            append("| `${it.className}` | `${it.element}` | ${it.change} |")
+            append(if (osgi == null) "\n" else " ${it.exportedFlag(osgi)} |\n")
         }
         append("\n")
     }
 }
 
-/** The binary and source sections, as HTML. */
-fun apiIncompatibilitySummaryHtml(incompatibilities: List<ApiIncompatibility>): String = buildString {
+/**
+ * The binary and source sections, as HTML.
+ *
+ * @param osgiExportedPackages as for [apiIncompatibilitySummaryMarkdown].
+ */
+fun apiIncompatibilitySummaryHtml(
+    incompatibilities: List<ApiIncompatibility>,
+    osgiExportedPackages: List<String>? = null,
+): String = buildString {
+    val osgi = osgiExportedPackages?.toSet()
     append("<div class=\"incompatibility-summary\">\n")
     for ((title, selected) in sections(incompatibilities)) {
         append("<h2>${title.escapeHtml()} (${selected.size})</h2>\n")
@@ -159,15 +183,21 @@ fun apiIncompatibilitySummaryHtml(incompatibilities: List<ApiIncompatibility>): 
             append("<p>None.</p>\n")
             continue
         }
-        append("<table>\n<tr><th>Type</th><th>Element</th><th>Change</th></tr>\n")
+        append("<table>\n<tr><th>Type</th><th>Element</th><th>Change</th>")
+        append(if (osgi == null) "</tr>\n" else "<th>OSGi-exported</th></tr>\n")
         for (it in selected) {
             append("<tr><td><code>${it.className.escapeHtml()}</code></td>")
-            append("<td><code>${it.element.escapeHtml()}</code></td><td>${it.change.escapeHtml()}</td></tr>\n")
+            append("<td><code>${it.element.escapeHtml()}</code></td><td>${it.change.escapeHtml()}</td>")
+            append(if (osgi == null) "</tr>\n" else "<td>${it.exportedFlag(osgi)}</td></tr>\n")
         }
         append("</table>\n")
     }
     append("</div>\n")
 }
+
+/** `yes` when this class's package (nested classes included, `$` separated) is exported, else `no`. */
+private fun ApiIncompatibility.exportedFlag(exported: Set<String>) =
+    if (className.substringBeforeLast('.', "") in exported) "yes" else "no"
 
 private fun sections(incompatibilities: List<ApiIncompatibility>) = listOf(
     "Binary incompatibilities" to incompatibilities.filter { !it.binaryCompatible },
@@ -187,10 +217,12 @@ class ApiCompatibilitySummary(
     private val markdownReport: Provider<RegularFile>,
     private val htmlReport: Provider<RegularFile>,
     private val blocking: Boolean,
+    private val osgiExportedPackages: Provider<List<String>>? = null,
 ) : Action<Task> {
     override fun execute(task: Task) {
         val xml = xmlReport.get().asFile
         val incompatibilities = readApiIncompatibilities(xml)
+        val osgi = osgiExportedPackages?.get()
         // With onlyModified, the stock reports write no results nor table of contents when no
         // class changed; the summary then goes before their footer.
         val unchanged = !hasChangedClasses(xml)
@@ -200,7 +232,7 @@ class ApiCompatibilitySummary(
             markdown.readText().insertBefore(
                 "\n## Results",
                 "\n___\n".takeIf { unchanged },
-                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities),
+                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities, osgi),
             )
         )
         val html = htmlReport.get().asFile
@@ -208,7 +240,7 @@ class ApiCompatibilitySummary(
             html.readText().insertBefore(
                 "<div class=\"toc\"",
                 "</body>".takeIf { unchanged },
-                apiIncompatibilitySummaryHtml(incompatibilities),
+                apiIncompatibilitySummaryHtml(incompatibilities, osgi),
             )
         )
 

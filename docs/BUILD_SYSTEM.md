@@ -441,12 +441,16 @@ warnings of different modules apart.
 
 `:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
 release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
-every package either jar exports in its OSGi `Export-Package` header, internal ones included, and
-fails on a class it cannot load rather than ignore it. Each side carries its own dependencies,
-optional features included. The reports are `testng/build/reports/japicmp/index.html`,
-`report.md` and `report.xml`; the first two list binary and source incompatibilities in separate
-sections. It only reports until `-PfailOnApiCompatibility=true`, which makes either kind fail the
-task. CI runs it in the `rewrite` job and uploads the reports as the `japicmp-report` artifact.
+every class of both jars, internal and non-exported packages included. Each side carries its own
+dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
+a class from the classpath when a compared class needs it (a superclass or an interface), so a
+missing dependency fails the task only then: dropping one that no compared class extends leaves it
+green. The reports are `testng/build/reports/japicmp/index.html`, `report.md` and `report.xml`;
+the first two list binary and source incompatibilities in separate sections, with an
+`OSGi-exported` column that says whether the row's package is in the `Export-Package` header of
+either jar. It only reports until `-PfailOnApiCompatibility=true`, which makes either kind fail the
+task. `check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
+it on its own and uploads the reports as the `japicmp-report` artifact.
 `compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
 `build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
 `testng.api-compatibility.gradle.kts` next to it.

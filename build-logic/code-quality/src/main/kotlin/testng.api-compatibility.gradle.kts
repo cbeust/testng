@@ -62,9 +62,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     description = "Compares the published jar's API with TestNG $baselineVersion"
 
     // Each jar is on its own classpath as well (baselineClasspath resolves the release jar too):
-    // only the packages below are compared, and japicmp drops the others from what it loaded, yet
-    // still needs them when a compared class extends one (7.12.0's AssertJUnit extends
-    // org.testng.internal.junit.ArrayAsserts, a package it never exported).
+    // japicmp resolves a compared class's superclass and interfaces through the classpath, not
+    // through the archive (7.12.0's AssertJUnit extends org.testng.internal.junit.ArrayAsserts).
     oldArchives.from(baselineJar)
     oldClasspath.from(baselineClasspath)
     newArchives.from(mergedJarFile)
@@ -75,15 +74,17 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         },
     )
 
-    // OSGi-exported packages of either side, internal ones included: a package one version
-    // exports and the other does not is compared too (7.12.0 exported org.testng.asserts, which now
-    // ships in testng-asserts).
+    // Every class of both jars is compared, internal and non-exported packages included, so a
+    // package nobody exports is not skipped silently. The summary flags the rows whose package
+    // either side exports through OSGi (7.12.0 exported org.testng.asserts, which now ships in
+    // testng-asserts, so the union is needed).
     val oldPackages = baselineJar.elements.map { jars -> jars.flatMap { exportedPackages(it.asFile) } }
     val newPackages = mergedJarFile.map { exportedPackages(it.asFile) }
     configureApiCompatibilityGate(
         blocking = blocking,
-        packages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
+        packages = provider { emptyList() },
         reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
+        osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
