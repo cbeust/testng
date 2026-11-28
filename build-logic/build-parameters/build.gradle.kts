@@ -80,6 +80,18 @@ buildParameters {
         defaultValue.set(false)
         description.set("Fail the modernizer task when it reports violations")
     }
+    bool("skipApiCompatibility") {
+        defaultValue.set(false)
+        description.set("Skip the japicmp API compatibility check of the published jar")
+    }
+    bool("failOnApiCompatibility") {
+        defaultValue.set(false)
+        description.set("Fail japicmp on binary or source incompatibilities with apiBaselineVersion")
+    }
+    string("apiBaselineVersion") {
+        defaultValue.set("7.12.0")
+        description.set("Released TestNG version the API compatibility checks compare against")
+    }
     bool("release") {
         defaultValue.set(false)
         description.set("Create a release version (without -SNAPSHOT suffix)")
