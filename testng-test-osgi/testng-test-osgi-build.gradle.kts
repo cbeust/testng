@@ -2,6 +2,13 @@ plugins {
     id("testng.java-library")
 }
 
+// A test harness for the published bundle: its classes are tests, so Modernizer has nothing to audit.
+pluginManager.withPlugin("io.github.andygoossens.modernizer") {
+    configure<io.github.andygoossens.gradle.plugins.ModernizerPluginExtension> {
+        skip.set(true)
+    }
+}
+
 val testngRepository = configurations.create("testngRepository") {
     isCanBeConsumed = false
     isCanBeResolved = true

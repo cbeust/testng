@@ -79,6 +79,8 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 # Code Quality
 -PskipAutostyle=true          # Skip code formatting checks
 -PskipErrorProne=true         # Skip Error Prone checks
+-PskipModernizer=true         # Skip the Modernizer audit
+-PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
 ```
 
 ### Viewing All Parameters
@@ -411,7 +413,21 @@ Automatically publishes snapshots on every push to master:
 
 # Skip code quality checks
 ./gradlew build -PskipAutostyle=true -PskipErrorProne=true
+
+# List legacy API usages in production classes
+./gradlew --no-parallel modernizer
 ```
+
+The `modernizer` task ([Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin))
+reads the compiled production classes of every Java module and reports calls to APIs that have a
+better replacement on the target runtime, such as `new Vector<>()`. It checks against `targetJavaVersion`, not the build JDK, so it never suggests an API
+Java 11 lacks. Test classes and the test harness modules (`testng-test-kit`, `testng-test-osgi`)
+are left out. `check` depends on it, so CI runs it in the `build` job.
+
+It runs in audit mode: each violation is logged as a warning on the console, with its class, line
+and suggested replacement, and the build goes on. `build/reports/modernizer/report.txt` only holds
+the count. `-PfailOnModernizer=true` turns violations into a build failure; `--no-parallel` keeps
+the modules' warnings from interleaving.
 
 ### Viewing Configuration
 
