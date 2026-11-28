@@ -30,6 +30,10 @@ dependencies {
     // is building. Raise this by hand when there is a reason to; nothing here tracks the project
     // version, and nothing should.
     testImplementation("org.testng:testng:7.12.0")
+    // Nothing to declare for ApiCompatibilityGateTest: `kotlin-dsl` applies `java-gradle-plugin`,
+    // which already adds gradleTestKit() here and writes the plugin-under-test metadata that
+    // GradleRunner.withPluginClasspath() reads (this project's runtime classpath, so the japicmp
+    // plugin with its 0.28.0 engine and the gate itself).
 }
 
 tasks.withType<Test>().configureEach {
