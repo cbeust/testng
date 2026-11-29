@@ -663,17 +663,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       Set<ITestResult> passedTests = m_notifier.getPassedTests(method);
       Set<ITestResult> results =
           onAnotherInstance ? passedTests : keepSameInstances(testMethod, passedTests);
-      Set<ITestResult> failedAndSkippedMethods = new HashSet<>();
+      Set<ITestResult> failedTests = m_notifier.getFailedTests(method);
       Set<ITestResult> skippedAttempts = m_notifier.getSkippedTests(method);
-      failedAndSkippedMethods.addAll(m_notifier.getFailedTests(method));
-      failedAndSkippedMethods.addAll(skippedAttempts);
-      Set<ITestResult> failedresults =
-          onAnotherInstance
-              ? failedAndSkippedMethods
-              : keepSameInstances(testMethod, failedAndSkippedMethods);
+      Set<ITestResult> failedResults =
+          onAnotherInstance ? failedTests : keepSameInstances(testMethod, failedTests);
+      Set<ITestResult> skippedResults =
+          onAnotherInstance ? skippedAttempts : keepSameInstances(testMethod, skippedAttempts);
+      // A retried attempt is recorded as skipped, so a passed result next to a skipped one can be a
+      // retry that recovered. A failure is never a retried attempt: with data-provider rows, a row
+      // that failed for good must not hide behind a row that passed and a retried attempt.
       boolean wasMethodRetried = !results.isEmpty() && !skippedAttempts.isEmpty();
 
-      if (!wasMethodRetried && !failedresults.isEmpty()) {
+      if (!failedResults.isEmpty() || (!wasMethodRetried && !skippedResults.isEmpty())) {
         // If failed results were returned on the same instance, then these tests didn't pass
         return true;
       }

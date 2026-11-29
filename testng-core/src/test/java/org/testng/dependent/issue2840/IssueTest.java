@@ -9,13 +9,17 @@ import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.dependent.samples.issue2840.AfterRecoveredRowSample;
+import org.testng.dependent.samples.issue2840.AfterTerminalRowSample;
 import org.testng.dependent.samples.issue2840.BothSetupsSample;
 import org.testng.dependent.samples.issue2840.DownstreamSample;
 import org.testng.dependent.samples.issue2840.FactorySample;
 import org.testng.dependent.samples.issue2840.FailingSetupSample;
 import org.testng.dependent.samples.issue2840.LazyFactorySample;
+import org.testng.dependent.samples.issue2840.RecoveredRowSample;
 import org.testng.dependent.samples.issue2840.SameNameFailingSample;
 import org.testng.dependent.samples.issue2840.SameNameSample;
+import org.testng.dependent.samples.issue2840.TerminalRowSample;
 import org.testng.dependent.samples.issue2840.UpstreamSample;
 import test.SimpleBaseTest;
 
@@ -42,6 +46,34 @@ public class IssueTest extends SimpleBaseTest {
     assertThat(names(results.getPassedTests())).containsExactly("BothSetupsSample.setup");
     assertThat(names(results.getFailedTests())).containsExactly("FailingSetupSample.setup");
     assertThat(names(results.getSkippedTests())).containsExactly("BothSetupsSample.run");
+  }
+
+  @Test(description = "GITHUB-2840")
+  public void methodIsSkippedWhenARowOfItsDependencyInAnotherClassStillFailsAfterARetry() {
+    TestListenerAdapter results = runClasses(AfterTerminalRowSample.class, TerminalRowSample.class);
+    // Row 0 passes. Row 1 fails, is retried (a skipped attempt), and fails again.
+    assertThat(names(results.getPassedTests())).containsExactly("TerminalRowSample.row");
+    assertThat(names(results.getFailedTests())).containsExactly("TerminalRowSample.row");
+    assertThat(names(results.getSkippedTests()))
+        .containsExactlyInAnyOrder(
+            "TerminalRowSample.row",
+            "TerminalRowSample.afterRowInSameClass",
+            "AfterTerminalRowSample.after");
+  }
+
+  @Test(description = "GITHUB-2840")
+  public void methodRunsWhenARowOfItsDependencyInAnotherClassPassesOnARetry() {
+    TestListenerAdapter results =
+        runClasses(AfterRecoveredRowSample.class, RecoveredRowSample.class);
+    // Row 0 passes. Row 1 fails, is retried (a skipped attempt), and passes.
+    assertThat(names(results.getPassedTests()))
+        .containsExactlyInAnyOrder(
+            "RecoveredRowSample.row",
+            "RecoveredRowSample.row",
+            "RecoveredRowSample.afterRowInSameClass",
+            "AfterRecoveredRowSample.after");
+    assertThat(results.getFailedTests()).isEmpty();
+    assertThat(names(results.getSkippedTests())).containsExactly("RecoveredRowSample.row");
   }
 
   @Test(description = "GITHUB-2840")
