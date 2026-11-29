@@ -15,13 +15,18 @@ public class OverlappingRowsSample {
   private static volatile @Nullable Thread firstRowThread;
   private static volatile @Nullable Thread secondRowThread;
   private static volatile boolean firstRowAliveWhenSecondStarted;
-  private static volatile CountDownLatch secondRowDone = new CountDownLatch(1);
+  private static volatile CountDownLatch release = new CountDownLatch(1);
 
   public static void reset() {
     firstRowThread = null;
     secondRowThread = null;
     firstRowAliveWhenSecondStarted = false;
-    secondRowDone = new CountDownLatch(1);
+    release = new CountDownLatch(1);
+  }
+
+  /** Lets the first row finish. The second row calls it, and so does the test when it is done. */
+  public static void release() {
+    release.countDown();
   }
 
   public static @Nullable Thread firstRowThread() {
@@ -41,34 +46,37 @@ public class OverlappingRowsSample {
     return new Object[][] {{0}, {1}};
   }
 
-  @Test(timeOut = 300, dataProvider = "rows")
+  // The first row only ends once it is released, so it always times out. The time-out is only
+  // there to make TestNG move on to the second row, and leaves that row plenty of time on slow CI.
+  @Test(timeOut = 1_000, dataProvider = "rows")
   public void timed(int row) {
     Thread current = Thread.currentThread();
     if (row == 0) {
       firstRowThread = current;
-      waitForSecondRow();
+      awaitReleaseIgnoringInterruption();
     } else {
       secondRowThread = current;
       Thread first = firstRowThread;
       firstRowAliveWhenSecondStarted = first != null && first.isAlive();
-      secondRowDone.countDown();
+      release();
     }
   }
 
-  // Ignores interruption, as the method in GITHUB-2091 does, but gives up after 5 seconds.
-  private static void waitForSecondRow() {
-    long end = System.currentTimeMillis() + 5_000;
+  // Ignores interruption, as the method in GITHUB-2091 does, but gives up after 30 seconds so a
+  // broken run cannot leave the thread behind for good.
+  private static void awaitReleaseIgnoringInterruption() {
+    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
     while (true) {
-      long left = end - System.currentTimeMillis();
+      long left = end - System.nanoTime();
       if (left <= 0) {
         return;
       }
       try {
-        if (secondRowDone.await(left, TimeUnit.MILLISECONDS)) {
+        if (release.await(left, TimeUnit.NANOSECONDS)) {
           return;
         }
       } catch (InterruptedException ignored) {
-        // Keep going.
+        // Keep waiting: this is the thread that outlives its time-out.
       }
     }
   }
