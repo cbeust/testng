@@ -203,6 +203,8 @@ org.testng.conffailure.issue3522.Issue3522Test#ignoreFailureOnBeforeMethodDoesNo
 org.testng.conffailure.issue3533.Issue3533Test#aParallelSiblingRowIsNotSkippedByTheOtherRowsSetupFailure	PASS 1
 org.testng.conffailure.issue3533.Issue3533Test#aSharedFirstTimeOnlyFailureSkipsEveryParallelRowUnderContinue	PASS 1
 org.testng.conffailure.issue3533.Issue3533Test#aSkippedFirstTimeOnlySetupDoesNotSkipTheSiblingRowUnderContinue	PASS 1
+org.testng.conffailure.issue3616.Issue3616Test#aFailureInAnotherClassDoesNotHideTheOwnConfigurationSkip	PASS 1
+org.testng.conffailure.issue3616.Issue3616Test#theOwnConfigurationSkipAloneStillGivesItsException	PASS 1
 org.testng.configuration.AfterMethodWithGroupFiltersTest#beforeMethodWithBeforeGroupsShouldOnlyRunBeforeGroupMethods	PASS 1
 org.testng.configuration.BaseGroupsTest#verifyBeforeGroupUseAppropriateInstance	PASS 1
 org.testng.configuration.BaseGroupsTest#verifySingleInvocation	PASS 1
@@ -415,6 +417,8 @@ org.testng.dependent.SampleDependentMethods3#one	PASS 2
 org.testng.dependent.SampleDependentMethods3#secondA	PASS 1
 org.testng.dependent.SampleDependentTest#test2	PASS 1
 org.testng.dependent.issue1648.TestRunner#testMethod	PASS 1
+org.testng.dependent.issue3564.IssueTest#aMethodInSeveralMatchingGroupsIsReturnedOnce	PASS 1
+org.testng.dependent.issue3564.IssueTest#aMethodOfTheGroupIsReturnedOnce	PASS 1
 org.testng.dependent.xml.GroupDependencyTest#verifyGroupMulti	PASS 6
 org.testng.dependent.xml.GroupDependencyTest#verifyGroupSingle	PASS 6
 org.testng.factory.DisabledFactoryTest#disabledFactoryShouldNotRun	PASS 1
@@ -612,6 +616,7 @@ org.testng.internal.invokers.MethodConfigLookupTest#anOverriddenIndexIsWhatTheIn
 org.testng.internal.invokers.ParameterHandlerTest#testCreateParameters	PASS 2
 org.testng.internal.invokers.ParameterHandlerTest#testCreateParametersUsingDataProvider	PASS 2
 org.testng.internal.invokers.ParameterHandlerTest#testCreateParametersUsingDataProviderNegativeCase	PASS 2
+org.testng.internal.issue573.IssueTest#packageScanRunsTheSamplesOfTheListedEntries	PASS 15
 org.testng.internal.listeners.parameterindex.ParameterIndexListenerTest#listenerShouldReceiveRightParameterIndexTest	PASS 1
 org.testng.internal.objects.GuiceHelperTest#getInjector_spiModule_injectorHasModule	PASS 1
 org.testng.internal.objects.InstanceCreatorTest#testCreateInstance1WithOneArgStringParamForConstructor	PASS 1
@@ -1048,6 +1053,8 @@ org.testng.reporters.FileStringBufferTest#aStringAtTheDirectToFileSizeIsGivenBac
 org.testng.reporters.FileStringBufferTest#aStringJustBelowTheDirectToFileSizeIsGivenBackWhole	PASS 1
 org.testng.reporters.FileStringBufferTest#appendingAfterAFailedSpillIsSilent	PASS 1
 org.testng.reporters.FileStringBufferTest#appendingNothingIsRejectedByName	PASS 1
+org.testng.reporters.FileStringBufferTest#contentStaysInMemoryUntilItActuallySpills	PASS 1
+org.testng.reporters.FileStringBufferTest#foldingAnInMemoryBufferDoesNotForceADirectSpill	PASS 3
 org.testng.reporters.JUnitReportTimestampTest#formattedTimeUsesTheConfiguredTimezoneRatherThanGmt	PASS 1
 org.testng.reporters.JUnitReportTimestampTest#junitReportReporterWritesATimezoneAwareTimestamp	PASS 1
 org.testng.reporters.JUnitReportTimestampTest$PassingSample#ok	PASS 1
@@ -1278,6 +1285,7 @@ test.Test2#setUpWithGroups	PASS 2
 test.abstractconfmethod.C#test1	PASS 1
 test.abstractmethods.AbstractTest#abstractShouldRun	PASS 1
 test.access.PrivateAccessConfigurationMethods#allAccessModifiersConfiguration	PASS 1
+test.alwaysrun.AlwaysRunTest#alwaysRunAfterMethodIgnoresGroupFiltering	PASS 1
 test.alwaysrun.AlwaysRunTest#withAlwaysRunAfter	PASS 1
 test.alwaysrun.AlwaysRunTest#withAlwaysRunAfterMethod	PASS 1
 test.alwaysrun.AlwaysRunTest#withoutAlwaysRunAfter	PASS 1
@@ -1384,7 +1392,7 @@ test.dataprovider.DataProviderTest#resourceBackedStreamDataProviderShouldWorkAnd
 test.dataprovider.DataProviderTest#retryWithDataProvider	PASS 1
 test.dataprovider.DataProviderTest#sequentialTestShouldConsumeParallelStreamFullyAndCloseIt	PASS 1
 test.dataprovider.DataProviderTest#sharedGlobalPoolIsNotShutdownByAnEarlierTest	PASS 1
-test.dataprovider.DataProviderTest#shouldNotThrowConcurrentModificationException	PASS 1
+test.dataprovider.DataProviderTest#shouldNotThrowConcurrentModificationException	PASS 3
 test.dataprovider.DataProviderTest#should_prefer_dataProvider_explicit_name	PASS 1
 test.dataprovider.DataProviderTest#staticDataProviderSampleWithoutGuiceTest	PASS 1
 test.dataprovider.DataProviderTest#staticDataProviderTest	PASS 1
@@ -1775,6 +1783,12 @@ test.xml.TestNGContentHandlerTest#resolverFollowsOnlyOneRedirect	PASS 1
 test.xml.TestNGContentHandlerTest#testDescriptionInclusion	PASS 1
 test.xml.TestNGContentHandlerTest$LocalTestClass#helloWorld	PASS 1
 test.xml.XMLStringBufferTest#addBufferAppendsWhatAddingItsXmlWouldHave	PASS 1
+test.xml.XMLStringBufferTest#addBufferDoesNotAppendAnEmptyFilteredPanel	PASS 2
+test.xml.XMLStringBufferTest#addBufferDoesNotCallXmlStringBufferOverrides	PASS 1
+test.xml.XMLStringBufferTest#addBufferDoesNotStreamAnInMemoryPanel	PASS 3
+test.xml.XMLStringBufferTest#addBufferKeepsStreamingAFileBufferSubclass	PASS 1
+test.xml.XMLStringBufferTest#addBufferKeepsStreamingCustomBuffers	PASS 1
+test.xml.XMLStringBufferTest#addBufferKeepsUsingAFileBufferWriterOverride	PASS 1
 test.xml.XMLStringBufferTest#addCDATAElementKeepsLeadingAndTrailingWhitespace	PASS 1
 test.xml.XMLStringBufferTest#addCDATAElementSplitsTheTerminatorSequenceInsideTheTag	PASS 1
 test.xml.XMLStringBufferTest#addCDATAElementWritesTheTagAndCdataOnOneLine	PASS 1

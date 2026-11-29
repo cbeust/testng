@@ -90,6 +90,7 @@
       <class name="org.testng.internal.invokers.ParameterHandlerTest"/>
       <class name="org.testng.internal.TestListenerHelperTest"/>
       <class name="org.testng.internal.classfinder.ClassFinderNoClassDefFoundErrorTest"/>
+      <class name="org.testng.internal.issue573.IssueTest"/>
       <class name="org.testng.internal.GroupsHelperTest"/>
       <class name="org.testng.internal.DynamicGraphHelperTest"/>
       <class name="org.testng.internal.thread.graph.TestNGFutureTaskTest"/>
@@ -107,6 +108,7 @@
       <class name="org.testng.conffailure.issue1622.IssueTest" />
       <class name="org.testng.conffailure.issue3522.Issue3522Test" />
       <class name="org.testng.conffailure.issue3533.Issue3533Test" />
+      <class name="org.testng.conffailure.issue3616.Issue3616Test" />
       <class name="test.superclass.MainTest" />
       <class name="test.superclass.Test3" />
       <class name="test.failures.FailuresTest" />
