@@ -25,8 +25,8 @@
 ### Contribution guidelines
 
 Please write in plain English, and keep to short sentences and bullet points. Our
-[writing style](../docs/WRITING_STYLE.md) explains what we aim for, and it applies to text written
+[writing style](/docs/WRITING_STYLE.md) explains what we aim for, and it applies to text written
 with an AI assistant just as much as to text you type yourself.
 
 
-Incase you plan to raise a pull request to fix this issue, please make sure you refer our [Contributing](.github/CONTRIBUTING.md) section for detailed set of steps.
+Incase you plan to raise a pull request to fix this issue, please make sure you refer our [Contributing](/.github/CONTRIBUTING.md) section for detailed set of steps.
