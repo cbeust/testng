@@ -8,6 +8,8 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.dependent.samples.issue3201.ChainedFactorySample;
+import org.testng.dependent.samples.issue3201.RegexDependentSample;
+import org.testng.dependent.samples.issue3201.RegexUpstreamSample;
 import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 
@@ -48,5 +50,27 @@ public class IssueTest extends SimpleBaseTest {
               prefix + "d:start",
               prefix + "d:end");
     }
+  }
+
+  @Test(description = "GITHUB-3201")
+  public void patternDependencyOnAnotherClassIsKeptNextToASameInstanceDependency() {
+    RegexDependentSample.reset();
+    TestNG testng = create(RegexDependentSample.class, RegexUpstreamSample.class);
+    testng.setParallel(XmlSuite.ParallelMode.METHODS);
+    testng.setThreadCount(3);
+    testng.run();
+    List<String> events = RegexDependentSample.EVENTS;
+    assertThat(events)
+        .containsExactlyInAnyOrder(
+            "setup:start",
+            "setup:end",
+            "prepare:start",
+            "prepare:end",
+            "finish:start",
+            "finish:end");
+    // finish starts only after both of its dependencies have ended.
+    assertThat(events.indexOf("finish:start"))
+        .isGreaterThan(events.indexOf("setup:end"))
+        .isGreaterThan(events.indexOf("prepare:end"));
   }
 }

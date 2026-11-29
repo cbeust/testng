@@ -94,7 +94,9 @@ public class DependencyMap {
           m_dependencies.values().stream()
               .flatMap(Collection::stream)
               .toArray(ITestNGMethod[]::new);
-      l = Arrays.asList(MethodHelper.findDependedUponMethods(fromMethod, array));
+      // Only the methods of methodName: the same-instance preference below would otherwise pick a
+      // method that another dependency of fromMethod names, on the same instance.
+      l = Arrays.asList(MethodHelper.findDependedUponMethods(fromMethod, array, methodName));
     }
     if (l.isEmpty()) {
       // Try again with the test class name in place of the class name in methodName. This helps
