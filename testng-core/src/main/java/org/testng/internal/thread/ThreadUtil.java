@@ -7,6 +7,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.Utils;
 import org.testng.log4testng.Logger;
@@ -15,6 +16,11 @@ import org.testng.log4testng.Logger;
 public class ThreadUtil {
 
   public static final String THREAD_NAME = "TestNG";
+
+  // Each timed invocation gets an executor of its own, and one that ignores its time-out keeps
+  // running beside the next. These executors share one counter, so no two of their threads share a
+  // name (GITHUB-2091).
+  private static final AtomicInteger TIMED_INVOCATION_THREAD_NUMBER = new AtomicInteger(1);
 
   /** @return true if the current thread was created by TestNG. */
   public static boolean isTestNGThread() {
@@ -106,7 +112,8 @@ public class ThreadUtil {
 
   public static ExecutorService createExecutor(
       IConfiguration config, int threadCount, String threadFactoryName) {
-    ThreadFactory tf = new TestNGThreadFactory("method=" + threadFactoryName);
+    ThreadFactory tf =
+        new TestNGThreadFactory("method=" + threadFactoryName, TIMED_INVOCATION_THREAD_NUMBER);
     return config
         .getExecutorServiceFactory()
         .create(
