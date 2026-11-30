@@ -71,15 +71,17 @@ fun JapicmpTask.configureApiCompatibilityGate(
 /**
  * The packages a jar lists in its OSGi `Export-Package` header, without their attributes.
  *
- * Splits on commas, so it would misread a quoted directive such as `uses:="a,b"`; TestNG writes
- * none (see the `mergedJar` manifest in `testng/testng-build.gradle.kts`).
+ * A comma inside a quoted value, such as `uses:="a,b"`, does not separate two packages.
  */
 fun exportedPackages(jar: File): List<String> =
     JarFile(jar).use { it.manifest?.mainAttributes?.getValue("Export-Package") }
         .orEmpty()
-        .split(",")
+        .split(COMMA_OUTSIDE_QUOTES)
         .map { it.substringBefore(";").trim() }
         .filter(String::isNotEmpty)
+
+// A comma followed by an even number of quotes up to the end of the header.
+private val COMMA_OUTSIDE_QUOTES = Regex(""",(?=(?:[^"]*"[^"]*")*[^"]*$)""")
 
 /** One compatibility change japicmp found, on [element] of [className]. */
 data class ApiIncompatibility(
