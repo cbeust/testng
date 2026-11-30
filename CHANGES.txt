@@ -297,7 +297,12 @@ Possible backward incompatible changes:
   interface is unaffected.
 - The constructor of org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker takes
   different arguments, and its getInvocationCount() is removed (PR #3411). The package is internal
-  and OSGi exported, so a caller outside TestNG stops compiling and linking.
+  and OSGi exported, so a caller outside TestNG stops compiling and linking. In the constructor,
+  the Object[] parameter values become the row as the data provider gave it, followed by a
+  Supplier<Object[]> of the parameter values. The invocation count is an AtomicInteger instead of
+  an int, and the ITestResultNotifier argument is gone. The caller passes one AtomicInteger to the
+  workers of all the rows of a method. A worker that skips the remaining invocations counts them
+  down on that AtomicInteger. Read the AtomicInteger instead of getInvocationCount().
 - org.testng.internal.invokers.MethodInvocationHelper.invokeDataProvider(...) returns a
   CloseableIterator<Object[]> instead of an Iterator<Object[]> (PR #3293). CloseableIterator extends
   Iterator, so a caller still compiles, but one compiled against an earlier release fails to link.
