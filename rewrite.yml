@@ -19,8 +19,9 @@
 #   SimplifyBooleanExpression        2   unsound on float comparisons, see the note further down
 #   OrderImports                     1   fights google-java-format; see the style block below
 #
-# japicmp (:testng:japicmp) now guards the binary and source compatibility of the published
-# jar, exported org.testng.* packages included, so an API-changing recipe would fail the build.
+# japicmp (:testng:japicmp) guards the binary and source compatibility of the published jar
+# against the last release, exported org.testng.* packages included. API added since that
+# release is not guarded.
 # TestNG still resolves members reflectively, which no API check sees, so the
 # reflection-affecting recipes stay disqualifying on their own. Java8toJava11 is rejected
 # separately: it would add JAXB, JAX-WS, javax.inject and javax.annotation runtime
