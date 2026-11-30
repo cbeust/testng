@@ -106,6 +106,15 @@ tasks.check {
     dependsOn(verifyMemoryTestExecution)
 }
 
+// Prints what FileStringBuffer.toWriter allocates for a buffer that never spilled, so a change to it
+// can be measured on both revisions (GITHUB-3628). Nothing depends on it: the counts depend on the
+// JVM, so CI asserts nothing about them.
+tasks.register<JavaExec>("measureFileStringBufferAllocation") {
+    description = "Prints the bytes FileStringBuffer.toWriter allocates for content in memory."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("org.testng.reporters.FileStringBufferAllocation")
+}
+
 // <editor-fold defaultstate="collapsed" desc="Bundle jQuery from the webjar">
 // The HTML reporter serves jQuery from its own resources so reports work offline. Extract it from
 // the webjar at build time rather than checking the minified file in: the version then lives in a
