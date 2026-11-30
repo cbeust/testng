@@ -199,10 +199,11 @@ Possible backward incompatible changes:
   override declares String?, stops compiling. org.testng.internal.Utils.requireMethodOf(ITestResult)
   is removed; call ITestResult.getMethod() directly.
 - org.testng.internal.TestResult can no longer be built without a test method.
-  newEmptyTestResult() and setMethod(ITestNGMethod) are removed, and newTestResult(Object[], int)
-  takes the method as its first argument. The class is a public member of an internal, OSGi exported
-  package; only code constructing results directly is affected, and every such caller already had
-  the method in hand.
+  newEmptyTestResult(), setMethod(ITestNGMethod) and
+  newTestResultFrom(TestResult, ITestNGMethod, ITestContext, long) are removed, and
+  newTestResult(Object[], int) takes the method as its first argument. The class is a public member
+  of an internal, OSGi exported package; only code constructing results directly is affected, and
+  every such caller already had the method in hand.
 - org.testng.xml.XmlTest.getName() and org.testng.ITestContext.getName() are declared non-null, and
   XmlTest.setName(String) no longer accepts null. A Java caller reading the name is unaffected; one
   passing null to setName now gets a NullPointerException where it used to store null. A Kotlin
@@ -254,6 +255,42 @@ Possible backward incompatible changes:
 - org.testng.internal.Utils.escapeHtml(String) and escapeUnicode(String) reject null instead of answering null with null. Both are public members of an internal, OSGi exported package: a Kotlin caller passing a String? stops compiling, and a Java caller passing null gets a NullPointerException from the first character read rather than a null result. Callers that relied on null-in/null-out must test for null themselves.
 - org.testng.reporters.XMLUtils.escape(String) rejects null instead of answering null with null. The package is now @NullMarked, so the parameter is declared non-null: a Kotlin caller passing a String? stops compiling, and a Java caller passing null gets a NullPointerException from the first character read rather than a null result. Callers that relied on null-in/null-out must test for null themselves.
 - org.testng.internal.IObject.getInstanceHashCodes() is renamed getObjectHashCodes(), and the static org.testng.internal.IObject.instanceHashCodes(Object) is renamed objectHashCodes(Object). The package is internal and OSGi exported, so an implementor or a caller outside TestNG stops compiling and must follow the rename. No deprecated bridge is kept under the old names: keeping getInstanceHashCodes() on IObject is exactly what made it collide with the deprecated org.testng.IClass.getInstanceHashCodes(), which every implementor of both had to satisfy with one body. org.testng.ITestNGMethod.getInstanceHashCodes() keeps its name and its meaning.
+- org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts, org.testng.internal.junit and
+  org.testng.internal.EclipseInterface are no longer in the testng jar: they moved to
+  org.testng:testng-asserts, which the testng pom declares as a compile dependency, with an
+  identical API (PR #3287). A Maven or Gradle build keeps compiling and linking, but it now also
+  gets org.assertj:assertj-core, a compile dependency of testng-asserts, transitively. The
+  testng-asserts jar carries no OSGi headers, so no bundle exports org.testng.asserts any more;
+  see #3643.
+- org.testng.internal.reflect.ReflectionRecipes.lenientMatch(Parameter[], Object[]) and
+  lenientMatch(Class[], Object[]) are removed (PR #3383, see GITHUB-3378 above). The package is
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
+- org.testng.internal.ClassInfoMap.put(Class, XmlClass) is removed (PR #3438). The package is
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
+- org.testng.internal.IInstanceIdentity.isIdentityAware(Object[]) is removed (PR #3399). The package
+  is internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
+- org.testng.internal.invokers.IConfigInvoker declares currentFailureMark(), and its five-argument
+  hasConfigurationFailureFor(ITestNGMethod, ITestNGMethod, String[], IClass, Object) is replaced by
+  a six-argument one that takes the failure mark to ignore (PR #3453). The package is internal and
+  OSGi exported: an implementation outside TestNG has to add both, and a caller of the five-argument
+  method stops compiling and linking.
+- org.testng.internal.invokers.ITestInvoker declares getConfiguration() (PR #3289) and
+  registerSkippedTestResult(ITestNGMethod, long, Throwable, Object[]) (PR #3408). An implementation
+  outside TestNG has to add both; TestInvoker is the only one in TestNG, and a caller of the
+  interface is unaffected.
+- The constructor of org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker takes
+  different arguments, and its getInvocationCount() is removed (PR #3411). The package is internal
+  and OSGi exported, so a caller outside TestNG stops compiling and linking.
+- org.testng.internal.invokers.MethodInvocationHelper.invokeDataProvider(...) returns a
+  CloseableIterator<Object[]> instead of an Iterator<Object[]> (PR #3293). CloseableIterator extends
+  Iterator, so a caller still compiles, but one compiled against an earlier release fails to link.
+- org.testng.internal.ITestClassConfigInfo.getInstanceBeforeClassMethods and
+  getInstanceAfterClassMethods take the instance's UUID instead of the instance (PR #3345). The
+  package is internal and OSGi exported: an implementation or a caller outside TestNG stops
+  compiling and linking.
+- org.testng.internal.objects.pojo.DetailedAttributes is immutable: its no-argument constructor and
+  its six setters are replaced by a constructor taking every attribute (PR #3374). The package is
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
 
 Fixed: GITHUB-3238: A worker that completed exceptionally -- typically because a listener threw -- reached the graph orchestrator as a null worker, so marking its nodes finished threw a NullPointerException from inside FutureTask.done(). The graph never reached its final state and the parallel run hung until the test time-out. The worker now reaches the orchestrator in that case too, and the failure is recorded before listeners are notified so that a listener throwing a second time can no longer turn a failed run green (Krishnan Mahadevan)
 New: GITHUB-3352: Reduce memory footprint of ConstructorOrMethod retained by BaseTestMethod (Krishnan Mahadevan)
