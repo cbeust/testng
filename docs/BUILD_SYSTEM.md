@@ -415,19 +415,23 @@ Automatically publishes snapshots on every push to master:
 ./gradlew build -PskipAutostyle=true -PskipErrorProne=true
 
 # List legacy API usages in production classes
-./gradlew --no-parallel modernizer
+./gradlew --no-parallel modernizer --rerun
 ```
 
-The `modernizer` task ([Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin))
-reads the compiled production classes of every Java module and reports calls to APIs that have a
-better replacement on the target runtime, such as `new Vector<>()`. It checks against `targetJavaVersion`, not the build JDK, so it never suggests an API
-Java 11 lacks. Test classes and the test harness modules (`testng-test-kit`, `testng-test-osgi`)
-are left out. `check` depends on it, so CI runs it in the `build` job.
+The `modernizer` task runs [Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin).
+It reads the compiled production classes of each Java module. It reports calls to old APIs that
+have a better replacement, such as `new Vector<>()`. It checks against `targetJavaVersion`, not the
+build JDK. So it does not suggest an API that the target version does not have. The task leaves out
+test classes and the test harness modules (`testng-test-kit`, `testng-test-osgi`). `check` depends
+on the task, so CI runs it.
 
-It runs in audit mode: each violation is logged as a warning on the console, with its class, line
-and suggested replacement, and the build goes on. `build/reports/modernizer/report.txt` only holds
-the count. `-PfailOnModernizer=true` turns violations into a build failure; `--no-parallel` keeps
-the modules' warnings from interleaving.
+The task runs in audit mode. It logs each violation as a warning on the console. The warning gives
+the source file, the line and the suggested replacement. The build continues.
+`build/reports/modernizer/report.txt` holds only the count. A run that Gradle takes from the cache
+prints no warnings. `--rerun` makes Gradle run each `modernizer` task again.
+
+Use `-PfailOnModernizer=true` to make a violation fail the build. Use `--no-parallel` to keep the
+warnings of different modules apart.
 
 ### Viewing Configuration
 

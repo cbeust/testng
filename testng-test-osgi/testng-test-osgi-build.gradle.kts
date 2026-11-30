@@ -2,7 +2,7 @@ plugins {
     id("testng.java-library")
 }
 
-// A test harness for the published bundle: its classes are tests, so Modernizer has nothing to audit.
+// This module tests the published bundle. Its classes are tests, so the audit skips them.
 pluginManager.withPlugin("io.github.andygoossens.modernizer") {
     configure<io.github.andygoossens.gradle.plugins.ModernizerPluginExtension> {
         skip.set(true)

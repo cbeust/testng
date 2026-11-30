@@ -20,7 +20,7 @@ pluginManager.withPlugin("net.ltgt.errorprone") {
     }
 }
 
-// Test fixtures, like the test classes Modernizer already leaves out; nothing here is published.
+// This module holds test fixtures. The audit skips them, as it skips test classes.
 pluginManager.withPlugin("io.github.andygoossens.modernizer") {
     configure<io.github.andygoossens.gradle.plugins.ModernizerPluginExtension> {
         skip.set(true)
