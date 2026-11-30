@@ -97,6 +97,90 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
     )
 
+    // Accepted breaks, one entry per element, never a package or a change type, so anything else
+    // still fails the check. Each comment names the PR that made the change. Internal packages
+    // exported through OSGi may break when the break is recorded under "Possible backward
+    // incompatible changes" in CHANGES.txt.
+    classExcludes.addAll(
+        // #3420: final value types, recorded in CHANGES.txt.
+        "org.testng.internal.collections.Pair",
+        "org.testng.internal.IObject\$IdentifiableObject",
+        "org.testng.internal.KeyAwareAutoCloseableLock\$AutoReleasable",
+    )
+    methodExcludes.addAll(
+        // #3439: priority() has a default (0), so no source using the annotations breaks.
+        "org.testng.annotations.AfterClass#priority()",
+        "org.testng.annotations.AfterGroups#priority()",
+        "org.testng.annotations.AfterMethod#priority()",
+        "org.testng.annotations.AfterSuite#priority()",
+        "org.testng.annotations.AfterTest#priority()",
+        "org.testng.annotations.BeforeClass#priority()",
+        "org.testng.annotations.BeforeGroups#priority()",
+        "org.testng.annotations.BeforeMethod#priority()",
+        "org.testng.annotations.BeforeSuite#priority()",
+        "org.testng.annotations.BeforeTest#priority()",
+        // #3345: lazy() has a default (Lazy.UNSET), so no source using @Factory breaks.
+        "org.testng.annotations.Factory#lazy()",
+        // #3452: the jq panels' getContent is final, recorded in CHANGES.txt.
+        "org.testng.reporters.jq.BaseMultiSuitePanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.ChronologicalPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.GroupPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.IgnoredMethodsPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.ReporterPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.TestNgXmlPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.TestPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        "org.testng.reporters.jq.TimesPanel#getContent(org.testng.ISuite, org.testng.reporters.XMLStringBuffer)",
+        // #3404: a TestResult needs its method, recorded in CHANGES.txt.
+        "org.testng.internal.TestResult#newEmptyTestResult()",
+        "org.testng.internal.TestResult#newTestResult(java.lang.Object[], int)",
+        "org.testng.internal.TestResult#newTestResultFrom(org.testng.internal.TestResult, org.testng.ITestNGMethod, org.testng.ITestContext, long)",
+        "org.testng.internal.TestResult#setMethod(org.testng.ITestNGMethod)",
+        // #3424: the IObject hash-code methods are renamed, recorded in CHANGES.txt.
+        "org.testng.internal.IObject#getInstanceHashCodes()",
+        "org.testng.internal.IObject#getObjectHashCodes()",
+        "org.testng.internal.IObject#instanceHashCodes(java.lang.Object)",
+        // #3459: parameter resolvers reach the Invoker, recorded in CHANGES.txt.
+        "org.testng.internal.invokers.Invoker#Invoker(org.testng.internal.IConfiguration, org.testng.ITestContext, org.testng.internal.ITestResultNotifier, org.testng.SuiteRunState, boolean, java.util.Collection, java.util.List, org.testng.DataProviderHolder, org.testng.IConfigurationListener, org.testng.ISuiteRunnerListener)",
+        "org.testng.internal.invokers.ITestInvoker#failRowThatDoesNotFit(org.testng.ITestNGMethod, java.lang.Object[], org.testng.TestNGException)",
+        "org.testng.internal.invokers.ITestInvoker#getParameterResolvers()",
+        // #3115 (GITHUB-3111): the factory instance leaves ParameterInfo, recorded in CHANGES.txt.
+        "org.testng.internal.ParameterInfo#ParameterInfo(java.lang.Object, int, java.lang.Object[])",
+        // #3383 (GITHUB-3378): ReflectionRecipes.lenientMatch is removed, recorded in CHANGES.txt.
+        "org.testng.internal.reflect.ReflectionRecipes#lenientMatch(java.lang.reflect.Parameter[], java.lang.Object[])",
+        "org.testng.internal.reflect.ReflectionRecipes#lenientMatch(java.lang.Class[], java.lang.Object[])",
+        // #3438: ClassInfoMap.put(Class, XmlClass) is removed, recorded in CHANGES.txt.
+        "org.testng.internal.ClassInfoMap#put(java.lang.Class, org.testng.xml.XmlClass)",
+        // #3399: IInstanceIdentity.isIdentityAware is removed, recorded in CHANGES.txt.
+        "org.testng.internal.IInstanceIdentity#isIdentityAware(java.lang.Object[])",
+        // #3453: IConfigInvoker tracks a failure mark, recorded in CHANGES.txt.
+        "org.testng.internal.invokers.IConfigInvoker#currentFailureMark()",
+        "org.testng.internal.invokers.IConfigInvoker#hasConfigurationFailureFor(org.testng.ITestNGMethod, org.testng.ITestNGMethod, java.lang.String[], org.testng.IClass, java.lang.Object)",
+        "org.testng.internal.invokers.IConfigInvoker#hasConfigurationFailureFor(org.testng.ITestNGMethod, org.testng.ITestNGMethod, java.lang.String[], org.testng.IClass, java.lang.Object, long)",
+        // #3289: ITestInvoker.getConfiguration() is added, recorded in CHANGES.txt.
+        "org.testng.internal.invokers.ITestInvoker#getConfiguration()",
+        // #3408: ITestInvoker.registerSkippedTestResult takes the parameters, recorded in CHANGES.txt.
+        "org.testng.internal.invokers.ITestInvoker#registerSkippedTestResult(org.testng.ITestNGMethod, long, java.lang.Throwable, java.lang.Object[])",
+        // #3411: the data-provider worker is reshaped, recorded in CHANGES.txt.
+        "org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker#TestMethodWithDataProviderMethodWorker(org.testng.internal.invokers.ITestInvoker, org.testng.ITestNGMethod, int, java.lang.Object[], java.lang.Object, java.util.Map, org.testng.ITestClass, org.testng.ITestNGMethod[], org.testng.ITestNGMethod[], org.testng.internal.ConfigurationGroupMethods, org.testng.ITestContext, boolean, int, int, org.testng.internal.ITestResultNotifier)",
+        "org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker#getInvocationCount()",
+        // #3293: MethodInvocationHelper.invokeDataProvider returns a CloseableIterator, recorded in
+        // CHANGES.txt.
+        "org.testng.internal.invokers.MethodInvocationHelper#invokeDataProvider(java.lang.Object, java.lang.reflect.Method, org.testng.ITestNGMethod, org.testng.ITestContext, java.lang.Object, org.testng.internal.annotations.IAnnotationFinder)",
+        // #3345: ITestClassConfigInfo looks instances up by UUID, recorded in CHANGES.txt.
+        "org.testng.internal.ITestClassConfigInfo#getInstanceAfterClassMethods(java.lang.Object)",
+        "org.testng.internal.ITestClassConfigInfo#getInstanceAfterClassMethods(java.util.UUID)",
+        "org.testng.internal.ITestClassConfigInfo#getInstanceBeforeClassMethods(java.lang.Object)",
+        "org.testng.internal.ITestClassConfigInfo#getInstanceBeforeClassMethods(java.util.UUID)",
+        // #3374: DetailedAttributes is immutable, recorded in CHANGES.txt.
+        "org.testng.internal.objects.pojo.DetailedAttributes#DetailedAttributes()",
+        "org.testng.internal.objects.pojo.DetailedAttributes#setClasses(java.util.Map)",
+        "org.testng.internal.objects.pojo.DetailedAttributes#setCreate(boolean)",
+        "org.testng.internal.objects.pojo.DetailedAttributes#setDeclaringClass(java.lang.Class)",
+        "org.testng.internal.objects.pojo.DetailedAttributes#setErrorMsgPrefix(java.lang.String)",
+        "org.testng.internal.objects.pojo.DetailedAttributes#setFinder(org.testng.internal.annotations.IAnnotationFinder)",
+        "org.testng.internal.objects.pojo.DetailedAttributes#setXmlTest(org.testng.xml.XmlTest)",
+    )
+
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.
     val skipped = skip
