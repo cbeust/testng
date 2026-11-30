@@ -208,7 +208,9 @@ Possible backward incompatible changes:
 - org.testng.internal.TestResult can no longer be built without a test method.
   newEmptyTestResult(), setMethod(ITestNGMethod) and
   newTestResultFrom(TestResult, ITestNGMethod, ITestContext, long) are removed, and
-  newTestResult(Object[], int) takes the method as its first argument. The class is a public member
+  newTestResult(Object[], int) takes the method as its first argument. A caller of the removed
+  newTestResultFrom stops compiling and linking; call newTestResultFrom(TestResult, ITestContext,
+  long) instead, which takes the method from the given result. The class is a public member
   of an internal, OSGi exported package; only code constructing results directly is affected, and
   every such caller already had the method in hand.
 - org.testng.xml.XmlTest.getName() and org.testng.ITestContext.getName() are declared non-null, and
