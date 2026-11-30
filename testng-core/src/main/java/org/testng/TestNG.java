@@ -1500,6 +1500,9 @@ public class TestNG {
    * <p>It calls the {@link IExecutionListener} listeners before and after the run. It calls the
    * {@link IAlterSuiteListener} listeners before the suites run. After this method returns, {@link
    * #getStatus()} gives the result.
+   *
+   * @throws TestNGException when the run fails as a whole, for example when TestNG cannot read a
+   *     suite file. This method records the failure first, so {@link #getStatus()} then returns 1.
    */
   public void run() {
     runFailed = false;
@@ -2111,9 +2114,13 @@ public class TestNG {
   }
 
   /**
-   * Sets whether the command line methods replace the methods that the suite files include.
+   * Sets whether the group rules also apply to a test method that an {@code <include>} tag names.
    *
-   * @param overrideIncludedMethods whether to replace the included methods.
+   * <p>By default, TestNG runs a method that an {@code <include>} tag names, whatever its groups.
+   * With this setting on, the method must also match the groups that the suite includes and
+   * excludes.
+   *
+   * @param overrideIncludedMethods {@code true} to apply the group rules to such a method too.
    */
   public void setOverrideIncludedMethods(boolean overrideIncludedMethods) {
     m_configuration.setOverrideIncludedMethods(overrideIncludedMethods);
