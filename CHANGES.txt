@@ -277,7 +277,11 @@ Possible backward incompatible changes:
   replaces them: call ReflectionRecipes.isInstanceOf(Class, Object) on each leading argument
   instead.
 - org.testng.internal.ClassInfoMap.put(Class, XmlClass) is removed (PR #3438). The package is
-  internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method
+  adds one class with its <class> tag: pass every <class> tag to the ClassInfoMap(List<XmlClass>,
+  boolean) constructor instead, with includeNested false to add no nested classes, as put did. The
+  constructor maps each tag to the class the tag names. The map now keeps each tag that names a
+  class, where put replaced the earlier one.
 - org.testng.internal.IInstanceIdentity.isIdentityAware(Object[]) is removed (PR #3399). The package
   is internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
 - org.testng.internal.invokers.IConfigInvoker declares currentFailureMark(), and its five-argument
