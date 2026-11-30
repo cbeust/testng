@@ -454,6 +454,9 @@ green. The reports are `testng/build/reports/japicmp/index.html`, `report.md` an
 the first two list binary and source incompatibilities in separate sections, with an
 `OSGi-exported` column that says whether the row's package is in the `Export-Package` header of
 either jar. Either kind fails the task; `-PfailOnApiCompatibility=false` only reports them.
+In that mode, the task prints its warning only when it runs. A run that Gradle takes from the
+cache prints nothing, but the reports still list the incompatibilities. Add `--rerun` to see the
+warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun`.
 `check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
 it on its own and uploads the reports as the `japicmp-report` artifact.
 Accepted breaks are excluded one element at a time (a class only when the change is on the class
