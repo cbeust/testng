@@ -79,6 +79,8 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 # Code Quality
 -PskipAutostyle=true          # Skip code formatting checks
 -PskipErrorProne=true         # Skip Error Prone checks
+-PskipModernizer=true         # Skip the Modernizer audit
+-PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
 ```
 
 ### Viewing All Parameters
@@ -411,7 +413,25 @@ Automatically publishes snapshots on every push to master:
 
 # Skip code quality checks
 ./gradlew build -PskipAutostyle=true -PskipErrorProne=true
+
+# List legacy API usages in production classes
+./gradlew --no-parallel modernizer --rerun
 ```
+
+The `modernizer` task runs [Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin).
+It reads the compiled production classes of each Java module. It reports calls to old APIs that
+have a better replacement, such as `new Vector<>()`. It checks against `targetJavaVersion`, not the
+build JDK. So it does not suggest an API that the target version does not have. The task leaves out
+test classes and the test harness modules (`testng-test-kit`, `testng-test-osgi`). `check` depends
+on the task, so CI runs it.
+
+The task runs in audit mode. It logs each violation as a warning on the console. The warning gives
+the source file, the line and the suggested replacement. The build continues.
+`build/reports/modernizer/report.txt` holds only the count. A run that Gradle takes from the cache
+prints no warnings. `--rerun` makes Gradle run each `modernizer` task again.
+
+Use `-PfailOnModernizer=true` to make a violation fail the build. Use `--no-parallel` to keep the
+warnings of different modules apart.
 
 ### Viewing Configuration
 

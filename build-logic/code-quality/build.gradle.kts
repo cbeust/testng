@@ -10,6 +10,7 @@ dependencies {
     // https://github.com/testng-team/testng/issues/3292
     api("com.github.autostyle:autostyle-plugin-gradle:4.0")
     api("net.ltgt.gradle:gradle-errorprone-plugin:5.1.0")
+    api("io.github.andygoossens:gradle-modernizer-plugin:2.0.0")
 }
 
 dependencies {

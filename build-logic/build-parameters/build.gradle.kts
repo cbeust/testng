@@ -72,6 +72,14 @@ buildParameters {
         defaultValue.set(false)
         description.set("Skip Error Prone verifications")
     }
+    bool("skipModernizer") {
+        defaultValue.set(false)
+        description.set("Skip the Modernizer audit of legacy API usages")
+    }
+    bool("failOnModernizer") {
+        defaultValue.set(false)
+        description.set("Fail the modernizer task when it reports violations")
+    }
     bool("release") {
         defaultValue.set(false)
         description.set("Create a release version (without -SNAPSHOT suffix)")
