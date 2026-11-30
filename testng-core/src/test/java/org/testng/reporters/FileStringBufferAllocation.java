@@ -9,10 +9,14 @@ import java.lang.management.ManagementFactory;
  * spilled (GITHUB-3628).
  *
  * <p>Run it with {@code ./gradlew :testng-core:measureFileStringBufferAllocation} on each revision
- * to compare. It asserts nothing and {@code check} does not run it, because the counts depend on
- * the JVM. Each count is the lowest of 200 runs that follow 20 warm-up runs, read from the
- * allocation counter of the current thread. The destination keeps nothing, so a count is what
- * {@code toWriter} allocates itself.
+ * to compare, with the same JDK. It asserts nothing and {@code check} does not run it, because the
+ * counts depend on the JVM. Each count is the lowest of 200 runs that follow 20 warm-up runs, read
+ * from the allocation counter of the current thread. The destination keeps nothing, so a count is
+ * what {@code toWriter} allocates itself.
+ *
+ * <p>A revision older than this class has no such task. To measure one, run the task on a newer
+ * revision with the older {@code FileStringBuffer.java} in place, plus the {@code WRITE_CHUNK}
+ * constant if it lacks one, since {@code FileStringBufferTest} needs it to compile.
  */
 public final class FileStringBufferAllocation {
 
@@ -22,13 +26,18 @@ public final class FileStringBufferAllocation {
   private FileStringBufferAllocation() {}
 
   public static void main(String[] args) {
-    // The HotSpot extension of the standard bean. testhelper.PerformanceUtils reaches the same
-    // counter through reflection, which reports nothing on JDK 25.
-    if (!(ManagementFactory.getThreadMXBean() instanceof ThreadMXBean)) {
+    // The HotSpot extension of the standard bean. `testhelper.PerformanceUtils` reaches the same
+    // counter through reflection, but on JDK 25 its `canMeasureAllocatedMemory()` returns false.
+    Object bean = ManagementFactory.getThreadMXBean();
+    if (!(bean instanceof ThreadMXBean)
+        || !((ThreadMXBean) bean).isThreadAllocatedMemorySupported()) {
       System.out.println("This JVM does not count the bytes a thread allocates.");
       return;
     }
-    ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+    ThreadMXBean threads = (ThreadMXBean) bean;
+    // Whether the count is on by default depends on the JVM. A count that is off reads -1 before
+    // and after, which would print a difference of 0.
+    threads.setThreadAllocatedMemoryEnabled(true);
     System.out.println("Bytes that toWriter allocates for a buffer that never spilled:");
     for (int size : new int[] {8_192, 50_000, 99_999, 150_000}) {
       print(threads, FileStringBuffer.MAX, size, 'x');

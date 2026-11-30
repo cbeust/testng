@@ -104,8 +104,8 @@ public class FileStringBuffer implements IBuffer {
    *       then closes {@code fw}. It also closes {@code fw} after a failed write. If closing fails
    *       too, that failure is added to the write failure as a suppressed exception.
    *   <li>A buffer that spilled copies its temporary file to {@code fw} through a {@link
-   *       BufferedWriter}, then flushes {@code fw} and leaves it open, also after a failed write.
-   *       The caller closes it.
+   *       BufferedWriter}, and flushes {@code fw} once the copy succeeds. It leaves {@code fw} open
+   *       whether the copy succeeds or fails, so the caller closes it.
    * </ul>
    *
    * <p>A buffer that failed to spill earlier throws before it writes anything, and leaves {@code
