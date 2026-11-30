@@ -21,7 +21,10 @@ import org.testng.internal.annotations.TestOrConfiguration;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.internal.Parser;
 
-/** Runs consumers compiled against TestNG 7.12.0 with the current merged jar. */
+/**
+ * Runs consumers compiled against the {@code apiBaselineVersion} release with the current merged
+ * jar.
+ */
 public class LegacyApiCompatibilityTest {
 
   @Test(description = "GITHUB-3615")

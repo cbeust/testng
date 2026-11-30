@@ -12,7 +12,12 @@ import org.testng.annotations.IParameterizable;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.ConstructorOrMethod;
 
-/** Calls the API supplied by TestNG 7.12.0. */
+/**
+ * Calls the API of the release named by {@code apiBaselineVersion}.
+ *
+ * <p>When the baseline moves to a release without one of these members, remove that call. Some of
+ * them are deprecated, for example {@code Converter}.
+ */
 @SuppressWarnings("deprecation")
 public class LegacyApiConsumer {
 
