@@ -121,7 +121,7 @@ fun hasChangedClasses(xmlReport: File): Boolean =
     DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlReport)
         .getElementsByTagName("class").length > 0
 
-private val OWNERS =setOf("class", "constructor", "method", "field", "superclass", "interface", "annotation")
+private val OWNERS = setOf("class", "constructor", "method", "field", "superclass", "interface", "annotation")
 
 private fun Element.describe(): String = when (tagName) {
     "class" -> "class"
