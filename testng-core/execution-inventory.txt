@@ -417,6 +417,15 @@ org.testng.dependent.SampleDependentMethods3#one	PASS 2
 org.testng.dependent.SampleDependentMethods3#secondA	PASS 1
 org.testng.dependent.SampleDependentTest#test2	PASS 1
 org.testng.dependent.issue1648.TestRunner#testMethod	PASS 1
+org.testng.dependent.issue2840.IssueTest#dependencyCheckDoesNotCreateALazyFactoryInstanceEarly	PASS 1
+org.testng.dependent.issue2840.IssueTest#factoryInstanceStillRunsWhenItsDependencyFailedOnAnotherInstance	PASS 1
+org.testng.dependent.issue2840.IssueTest#methodIsSkippedWhenARowOfItsDependencyInAnotherClassStillFailsAfterARetry	PASS 1
+org.testng.dependent.issue2840.IssueTest#methodIsSkippedWhenItsDependencyInAnotherClassFailed	PASS 1
+org.testng.dependent.issue2840.IssueTest#methodIsSkippedWhenItsFailedDependencyInAnotherClassSharesANameWithALocalOne	PASS 1
+org.testng.dependent.issue2840.IssueTest#methodRunsWhenARowOfItsDependencyInAnotherClassPassesOnARetry	PASS 1
+org.testng.dependent.issue2840.IssueTest#methodStillRunsWhenAMethodOfTheSameNameFailedInAnUnrelatedClass	PASS 1
+org.testng.dependent.issue3201.IssueTest#everyFactoryInstanceRunsItsDependentMethodsInOrder	PASS 2
+org.testng.dependent.issue3201.IssueTest#patternDependencyOnAnotherClassIsKeptNextToASameInstanceDependency	PASS 1
 org.testng.dependent.issue3564.IssueTest#aMethodInSeveralMatchingGroupsIsReturnedOnce	PASS 1
 org.testng.dependent.issue3564.IssueTest#aMethodOfTheGroupIsReturnedOnce	PASS 1
 org.testng.dependent.xml.GroupDependencyTest#verifyGroupMulti	PASS 6
