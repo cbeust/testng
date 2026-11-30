@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.testng.collections.ListMultiMap;
@@ -93,7 +94,9 @@ public class DependencyMap {
           m_dependencies.values().stream()
               .flatMap(Collection::stream)
               .toArray(ITestNGMethod[]::new);
-      l = Arrays.asList(MethodHelper.findDependedUponMethods(fromMethod, array));
+      // Only the methods of methodName: the same-instance preference below would otherwise pick a
+      // method that another dependency of fromMethod names, on the same instance.
+      l = Arrays.asList(MethodHelper.findDependedUponMethods(fromMethod, array, methodName));
     }
     if (l.isEmpty()) {
       // Try again with the test class name in place of the class name in methodName. This helps
@@ -103,6 +106,16 @@ public class DependencyMap {
     }
     if (l.isEmpty() && fromMethod.ignoreMissingDependencies()) {
       return fromMethod;
+    }
+    // GITHUB-3201. With several @Factory instances, every instance has a method of this name. The
+    // dependency is the one on the instance of fromMethod.
+    Object instanceId = IInstanceIdentity.getInstanceId(fromMethod);
+    if (instanceId instanceof UUID) {
+      for (ITestNGMethod m : l) {
+        if (instanceId.equals(IInstanceIdentity.getInstanceId(m))) {
+          return m;
+        }
+      }
     }
     Optional<ITestNGMethod> found =
         l.stream()
