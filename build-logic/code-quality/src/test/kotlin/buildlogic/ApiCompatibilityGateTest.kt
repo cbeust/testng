@@ -173,7 +173,10 @@ class ApiCompatibilityGateTest {
                 .withPluginClasspath()
                 .withArguments("--stacktrace", "japicmp")
             val result = if (expectFailure) runner.buildAndFail() else runner.build()
-            return Gate(result, File(project, "build/reports/japicmp"))
+            val reports = File(project, "build/reports/japicmp")
+            // A build that fails before japicmp writes no report. Show its output, not a missing file.
+            check(File(reports, "report.xml").isFile) { "No japicmp report. Build output:\n${result.output}" }
+            return Gate(result, reports)
         } finally {
             project.deleteRecursively()
         }
