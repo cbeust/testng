@@ -132,6 +132,26 @@ public class MethodHelper {
    * @return an array of methods that match the criteria
    */
   public static ITestNGMethod[] findDependedUponMethods(ITestNGMethod m, ITestNGMethod[] incoming) {
+    return findDependedUponMethods(m, incoming, m.getMethodsDependedUpon());
+  }
+
+  /**
+   * GITHUB-3201. Finds the TestNG methods that one {@code dependsOnMethods} value of the specified
+   * TestNG method names. {@link #findDependedUponMethods(ITestNGMethod, ITestNGMethod[])} returns
+   * the methods of all of its values.
+   *
+   * @param m TestNG method
+   * @param incoming list of methods to search for depended upon methods
+   * @param dependency one of the values of {@link ITestNGMethod#getMethodsDependedUpon()} of m
+   * @return an array of methods that match the criteria
+   */
+  public static ITestNGMethod[] findDependedUponMethods(
+      ITestNGMethod m, ITestNGMethod[] incoming, String dependency) {
+    return findDependedUponMethods(m, incoming, new String[] {dependency});
+  }
+
+  private static ITestNGMethod[] findDependedUponMethods(
+      ITestNGMethod m, ITestNGMethod[] incoming, String[] dependencies) {
     ITestNGMethod[] methods =
         Arrays.stream(incoming)
             .filter(each -> !each.equals(m))
@@ -160,7 +180,7 @@ public class MethodHelper {
 
     List<ITestNGMethod> vResult = new ArrayList<>();
     String regexp = null;
-    for (String fullyQualifiedRegexp : m.getMethodsDependedUpon()) {
+    for (String fullyQualifiedRegexp : dependencies) {
       boolean foundAtLeastAMethod = false;
 
       if (null != fullyQualifiedRegexp) {
