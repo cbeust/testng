@@ -29,4 +29,4 @@ Please write in plain English, and keep to short sentences and bullet points. Ou
 with an AI assistant just as much as to text you type yourself.
 
 
-Incase you plan to raise a pull request to fix this issue, please make sure you refer our [Contributing](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md) section for detailed set of steps.
+In case you plan to raise a pull request to fix this issue, please make sure you refer our [Contributing](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md) section for detailed set of steps.
