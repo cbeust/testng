@@ -6,12 +6,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.testng.ClassMethodMap;
 import org.testng.IClassListener;
@@ -198,8 +198,14 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     // Guarded by canInvokeBeforeClassMethods().
     Map<ITestClass, Set<Object>> invokedBeforeClassMethods =
         Objects.requireNonNull(m_classMethodMap).getInvokedBeforeClassMethods();
+    // Compare the test instances by identity, never with equals. Two @Factory instances can be
+    // equal and still be two test instances. Each one must run its own @BeforeClass methods.
+    // The lock is per instance, so the workers of other instances can add to this set at the
+    // same time.
     Set<Object> instances =
-        invokedBeforeClassMethods.computeIfAbsent(testClass, key -> ConcurrentHashMap.newKeySet());
+        invokedBeforeClassMethods.computeIfAbsent(
+            testClass,
+            key -> Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>())));
     Object instance = mi.getInstance();
     if (!instances.contains(instance)) {
       instances.add(instance);
