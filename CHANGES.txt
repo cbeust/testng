@@ -5,6 +5,14 @@ Fixed: GITHUB-3627: A test now gets the configuration exception of its own @Fact
 Fixed: GITHUB-2840: A test method is now skipped when a method of another class that it names in dependsOnMethods failed or was skipped. TestNG ran the other method first, but it only read the results of the test method's own instance, so the test method ran after the failure. When the instance has its own copy of that method, only that copy counts, as before: a @Factory instance still runs when the method failed on another instance. A method of the same name in the test method's own class is not such a copy. A data-provider row of the dependency that failed for good now counts even when another row passed and a retried attempt was skipped, for a dependency in the same class too; before, that combination was read as a retry that recovered. org.testng.dependent.issue2840.IssueTest covers these cases, and a retry that recovers still lets the test method run. It is listed under Possible backward incompatible changes below (Jyotheeswara Reddy Gottam)
 Fixed: GITHUB-3201: With parallel="methods" and group-by-instances, each @Factory instance now runs its dependsOnMethods chain in order. TestNG resolved a dependsOnMethods name to the method of the first instance it found, so on the other instances a method could start before the method it depends on, or together with it. The name now resolves to the method on the same instance, among the methods that this dependsOnMethods value names. org.testng.dependent.issue3201.IssueTest covers four instances, and a pattern that names a method of another class next to a dependency on a method of the same class (Jyotheeswara Reddy Gottam)
 Fixed: GITHUB-1423: The Times panel of the HTML report now gives the right total running time for a suite that runs classes, methods or instances in parallel. TimesPanel added up the duration of every test result, so results that ran at the same time were counted once for each, and a suite whose methods ran side by side reported several times the time it took. The total is now the time during which at least one test result was running, so results that overlap count once. It is not the elapsed wall-clock time of the suite: a gap in which no test method ran, such as time spent in configuration methods or between two <test>s, does not count. For a suite that runs its tests one after another nothing overlaps, so it reports the same total as before, and a suite with parallel="tests" still reports its longest <test>. TimesPanelTest checks the total for overlapping, partly overlapping, nested, chained and sequential results, for passed, failed and skipped results, for two <test>s in a row, and for the longest <test> with parallel="tests" (Mohanad Yehia)
+Changed: org.testng.internal.ClassInfoMap.put(Class, XmlClass) is removed (PR #3438). It is listed under Possible backward incompatible changes below (Julien Herr)
+Changed: org.testng.internal.IInstanceIdentity.isIdentityAware(Object[]) is removed (PR #3399). It is listed under Possible backward incompatible changes below (Julien Herr)
+Changed: org.testng.internal.invokers.IConfigInvoker declares currentFailureMark(), and its hasConfigurationFailureFor method takes the failure mark to ignore as a sixth argument (PR #3453). It is listed under Possible backward incompatible changes below (Julien Herr)
+Changed: org.testng.internal.invokers.ITestInvoker declares getConfiguration() (PR #3289) and registerSkippedTestResult(ITestNGMethod, long, Throwable, Object[]) (PR #3408). They are listed under Possible backward incompatible changes below (Krishnan Mahadevan, Julien Herr)
+Changed: The constructor of org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker takes different arguments, and its getInvocationCount() is removed (PR #3411). It is listed under Possible backward incompatible changes below (Julien Herr)
+Changed: org.testng.internal.invokers.MethodInvocationHelper.invokeDataProvider(...) returns a CloseableIterator<Object[]> instead of an Iterator<Object[]> (PR #3293). It is listed under Possible backward incompatible changes below (Krishnan Mahadevan)
+Changed: org.testng.internal.ITestClassConfigInfo.getInstanceBeforeClassMethods and getInstanceAfterClassMethods take the UUID of the instance instead of the instance (PR #3345). It is listed under Possible backward incompatible changes below (Krishnan Mahadevan)
+Changed: org.testng.internal.objects.pojo.DetailedAttributes is immutable. A constructor that takes every attribute replaces its no-argument constructor and its six setters (PR #3374). It is listed under Possible backward incompatible changes below (Julien Herr)
 Fixed: GITHUB-573: A <package> now finds classes through a testng.test.classpath entry such as ./out, ../build/classes or a symbolic link. PackageUtils compared each entry as written with the URLs of the class path, and the system class loader builds those URLs from canonical paths. So an entry with . or .. matched nothing, and so did an entry through a symbolic link. On a file system that ignores case, such as the macOS default, an entry in another case matched nothing too. Each entry now also matches through its canonical path, and the entry as written matches as before. An absolute .jar or .zip entry matched nothing on Linux and macOS, because the file part of an archive URL starts with file:. PackageUtils now removes that scheme before it compares. The property still filters the class path: a <package> or -testpackages scans only the class path entries that the property lists. An entry that is not on the class path adds no classes, as before. org.testng.internal.issue573.IssueTest runs a <package> suite in a child JVM for each kind of entry, and checks the test methods that ran (Mohanad Yehia)
 Documentation: GITHUB-2947: The javadoc of alwaysRun on the configuration annotations no longer says that an after method needs it to run after a failed test method. On an after method, alwaysRun lets the method run after a failure or a skip of an earlier configuration method, but not when the method has enabled = false. A failed test method does not stop an after method from running. The javadoc also says that alwaysRun makes an after method other than afterGroups ignore group filtering, as on a before method (GITHUB-526) (Sharang Gupta)
 Fixed: GITHUB-3440: On JDK 17, a parallel data provider on the shared global thread pool (use-global-thread-pool) no longer runs every row on one thread now and then. The data-driven method submits its rows to its own ForkJoinPool queue and then joins them. It joined the oldest row first, which JDK 17's ForkJoinPool removes from the end that other workers steal from, shifting every later row down one slot. A worker woken to steal could see the queue as empty during that shift and go back to sleep, and nothing woke it again, so the calling worker ran all the rows one after another. The rows are now joined newest first, which leaves the stolen end untouched. JDK 18 has the same shift; JDK 25 does not, and the reproducer showed no serial runs there. The GITHUB-3081 tests that caught this now report how many threads ran the rows, and their rows sleep 20-30 ms instead of 200-300 ms (Jyotheeswara Reddy Gottam)
@@ -199,10 +207,13 @@ Possible backward incompatible changes:
   override declares String?, stops compiling. org.testng.internal.Utils.requireMethodOf(ITestResult)
   is removed; call ITestResult.getMethod() directly.
 - org.testng.internal.TestResult can no longer be built without a test method.
-  newEmptyTestResult() and setMethod(ITestNGMethod) are removed, and newTestResult(Object[], int)
-  takes the method as its first argument. The class is a public member of an internal, OSGi exported
-  package; only code constructing results directly is affected, and every such caller already had
-  the method in hand.
+  newEmptyTestResult(), setMethod(ITestNGMethod) and
+  newTestResultFrom(TestResult, ITestNGMethod, ITestContext, long) are removed, and
+  newTestResult(Object[], int) takes the method as its first argument. A caller of the removed
+  newTestResultFrom stops compiling and linking; call newTestResultFrom(TestResult, ITestContext,
+  long) instead, which takes the method from the given result. The class is a public member
+  of an internal, OSGi exported package; only code constructing results directly is affected, and
+  every such caller already had the method in hand.
 - org.testng.xml.XmlTest.getName() and org.testng.ITestContext.getName() are declared non-null, and
   XmlTest.setName(String) no longer accepts null. A Java caller reading the name is unaffected; one
   passing null to setName now gets a NullPointerException where it used to store null. A Kotlin
@@ -254,6 +265,54 @@ Possible backward incompatible changes:
 - org.testng.internal.Utils.escapeHtml(String) and escapeUnicode(String) reject null instead of answering null with null. Both are public members of an internal, OSGi exported package: a Kotlin caller passing a String? stops compiling, and a Java caller passing null gets a NullPointerException from the first character read rather than a null result. Callers that relied on null-in/null-out must test for null themselves.
 - org.testng.reporters.XMLUtils.escape(String) rejects null instead of answering null with null. The package is now @NullMarked, so the parameter is declared non-null: a Kotlin caller passing a String? stops compiling, and a Java caller passing null gets a NullPointerException from the first character read rather than a null result. Callers that relied on null-in/null-out must test for null themselves.
 - org.testng.internal.IObject.getInstanceHashCodes() is renamed getObjectHashCodes(), and the static org.testng.internal.IObject.instanceHashCodes(Object) is renamed objectHashCodes(Object). The package is internal and OSGi exported, so an implementor or a caller outside TestNG stops compiling and must follow the rename. No deprecated bridge is kept under the old names: keeping getInstanceHashCodes() on IObject is exactly what made it collide with the deprecated org.testng.IClass.getInstanceHashCodes(), which every implementor of both had to satisfy with one body. org.testng.ITestNGMethod.getInstanceHashCodes() keeps its name and its meaning.
+- org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts, org.testng.internal.junit and
+  org.testng.internal.EclipseInterface are no longer in the testng jar: they moved to
+  org.testng:testng-asserts, which the testng pom declares as a compile dependency, with an
+  identical API (PR #3287). A Maven or Gradle build keeps compiling and linking, but it now also
+  gets org.assertj:assertj-core, a compile dependency of testng-asserts, transitively. The
+  testng-asserts jar carries no OSGi headers, so no bundle exports org.testng.asserts any more;
+  see #3643.
+- org.testng.internal.reflect.ReflectionRecipes.lenientMatch(Parameter[], Object[]) and
+  lenientMatch(Class[], Object[]) are removed (PR #3383, see GITHUB-3378 above). The package is
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method
+  replaces them: call ReflectionRecipes.isInstanceOf(Class, Object) on each leading argument
+  instead.
+- org.testng.internal.ClassInfoMap.put(Class, XmlClass) is removed (PR #3438). The package is
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method
+  adds one class with its <class> tag: pass every <class> tag to the ClassInfoMap(List<XmlClass>,
+  boolean) constructor instead, with includeNested false to add no nested classes, as put did. The
+  constructor maps each tag to the class the tag names. The map now keeps each tag that names a
+  class, where put replaced the earlier one.
+- org.testng.internal.IInstanceIdentity.isIdentityAware(Object[]) is removed (PR #3399). The package
+  is internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method
+  replaces it: test each object with instanceof IInstanceIdentity, which is what it did.
+- org.testng.internal.invokers.IConfigInvoker declares currentFailureMark(), and its five-argument
+  hasConfigurationFailureFor(ITestNGMethod, ITestNGMethod, String[], IClass, Object) is replaced by
+  a six-argument one that takes the failure mark to ignore (PR #3453). The package is internal and
+  OSGi exported: an implementation outside TestNG has to add both, and a caller of the five-argument
+  method stops compiling and linking.
+- org.testng.internal.invokers.ITestInvoker declares getConfiguration() (PR #3289) and
+  registerSkippedTestResult(ITestNGMethod, long, Throwable, Object[]) (PR #3408). An implementation
+  outside TestNG has to add both; TestInvoker is the only one in TestNG, and a caller of the
+  interface is unaffected.
+- The constructor of org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker takes
+  different arguments, and its getInvocationCount() is removed (PR #3411). The package is internal
+  and OSGi exported, so a caller outside TestNG stops compiling and linking. In the constructor,
+  the Object[] parameter values become the row as the data provider gave it, followed by a
+  Supplier<Object[]> of the parameter values. The invocation count is an AtomicInteger instead of
+  an int, and the ITestResultNotifier argument is gone. The caller passes one AtomicInteger to the
+  workers of all the rows of a method. A worker that skips the remaining invocations counts them
+  down on that AtomicInteger. Read the AtomicInteger instead of getInvocationCount().
+- org.testng.internal.invokers.MethodInvocationHelper.invokeDataProvider(...) returns a
+  CloseableIterator<Object[]> instead of an Iterator<Object[]> (PR #3293). CloseableIterator extends
+  Iterator, so a caller still compiles, but one compiled against an earlier release fails to link.
+- org.testng.internal.ITestClassConfigInfo.getInstanceBeforeClassMethods and
+  getInstanceAfterClassMethods take the instance's UUID instead of the instance (PR #3345). The
+  package is internal and OSGi exported: an implementation or a caller outside TestNG stops
+  compiling and linking.
+- org.testng.internal.objects.pojo.DetailedAttributes is immutable: its no-argument constructor and
+  its six setters are replaced by a constructor taking every attribute (PR #3374). The package is
+  internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
 
 Fixed: GITHUB-3238: A worker that completed exceptionally -- typically because a listener threw -- reached the graph orchestrator as a null worker, so marking its nodes finished threw a NullPointerException from inside FutureTask.done(). The graph never reached its final state and the parallel run hung until the test time-out. The worker now reaches the orchestrator in that case too, and the failure is recorded before listeners are notified so that a listener throwing a second time can no longer turn a failed run green (Krishnan Mahadevan)
 New: GITHUB-3352: Reduce memory footprint of ConstructorOrMethod retained by BaseTestMethod (Krishnan Mahadevan)

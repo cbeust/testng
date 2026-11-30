@@ -48,6 +48,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Set up Java 25
+        id: java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: 25
@@ -90,6 +91,25 @@ jobs:
           name: rewrite-patch
           path: build/reports/rewrite/rewrite.patch
           if-no-files-found: ignore
+      # Fails on any API incompatibility left unexcluded; reproducible locally with
+      # ./gradlew :testng:japicmp. Runs even when OpenRewrite failed, so both gates report.
+      # It needs Java: when the setup fails, this step and the upload are skipped, so the job
+      # shows only the real error.
+      - name: Check API compatibility with the last release
+        id: japicmp
+        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
+        run: >-
+          ./gradlew --no-daemon :testng:japicmp
+          -PjdkBuildVersion=25
+          -PskipErrorProne=true
+          -Porg.gradle.java.installations.auto-download=false
+      - name: Upload the API compatibility report
+        if: ${{ !cancelled() && steps.japicmp.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: japicmp-report
+          path: testng/build/reports/japicmp/**
+          if-no-files-found: error
 
   build:
     needs: matrix_prep

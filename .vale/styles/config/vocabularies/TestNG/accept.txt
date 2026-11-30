@@ -248,6 +248,7 @@ ith
 itr
 itrf
 jacocoInit
+japicmp
 jarPath
 javac
 javadoc

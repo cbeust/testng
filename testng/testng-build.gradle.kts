@@ -1,15 +1,17 @@
 plugins {
     id("testng.published-java-library")
     id("testng.merge-feature-jars")
+    id("testng.api-compatibility")
 }
 
 description = "Testing framework for Java"
 
 // Compile these consumers against the released API, then run their bytecode with the merged jar.
+// The same release japicmp compares the published jar with (testng.api-compatibility).
 val compatibilityTest = sourceSets.create("compatibilityTest") {
     // Gradle 9 resolves this module's own coordinates as a self-dependency, regardless of version.
     compileClasspath = rootProject.configurations.detachedConfiguration(
-        rootProject.dependencies.create("org.testng:testng:7.12.0"),
+        rootProject.dependencies.create("org.testng:testng:${buildParameters.apiBaselineVersion}"),
     ).apply { isTransitive = false }
 }
 

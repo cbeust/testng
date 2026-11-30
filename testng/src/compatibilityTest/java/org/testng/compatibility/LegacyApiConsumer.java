@@ -1,6 +1,8 @@
 package org.testng.compatibility;
 
 import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.List;
 import org.testng.ConversionUtils;
@@ -8,8 +10,14 @@ import org.testng.Converter;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParameterizable;
 import org.testng.annotations.ITestOrConfiguration;
+import org.testng.internal.ConstructorOrMethod;
 
-/** Calls the API supplied by TestNG 7.12.0. */
+/**
+ * Calls the API of the release named by {@code apiBaselineVersion}.
+ *
+ * <p>When the baseline moves to a release without one of these members, remove that call. Some of
+ * them are deprecated, for example {@code Converter}.
+ */
 @SuppressWarnings("deprecation")
 public class LegacyApiConsumer {
 
@@ -31,6 +39,14 @@ public class LegacyApiConsumer {
 
   public static IFactoryAnnotation factory() {
     return new LegacyFactory();
+  }
+
+  public static ConstructorOrMethod constructorOrMethod(Method method) {
+    return new ConstructorOrMethod(method);
+  }
+
+  public static ConstructorOrMethod constructorOrMethod(Constructor<?> constructor) {
+    return new ConstructorOrMethod(constructor);
   }
 
   private static UnsupportedOperationException unused() {
