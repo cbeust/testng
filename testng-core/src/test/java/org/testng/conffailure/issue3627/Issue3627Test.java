@@ -30,9 +30,10 @@ public class Issue3627Test extends SimpleBaseTest {
 
   @Test(description = "GITHUB-3627", dataProvider = "lazyFactory")
   public void eachEqualInstanceGetsItsOwnConfigurationFailure(boolean lazy) {
-    Map<String, Throwable> throwables =
-        skippedTestThrowables(FailingSetupsSample.class, FailurePolicy.CONTINUE, lazy);
+    TestListenerAdapter tla = run(FailingSetupsSample.class, FailurePolicy.CONTINUE, lazy);
 
+    assertThat(tla.getSkippedTests()).hasSize(5);
+    Map<String, Throwable> throwables = skippedTestThrowables(tla);
     assertThat(throwables).containsOnlyKeys("first", "second", "third", "fourth", "fifth");
     throwables.forEach(
         (name, throwable) ->
@@ -43,9 +44,11 @@ public class Issue3627Test extends SimpleBaseTest {
 
   @Test(description = "GITHUB-3627", dataProvider = "lazyFactory")
   public void aFailureOfAnEqualInstanceDoesNotHideTheOwnConfigurationSkip(boolean lazy) {
-    Map<String, Throwable> throwables =
-        skippedTestThrowables(FailingAndSkippingSetupsSample.class, FailurePolicy.CONTINUE, lazy);
+    TestListenerAdapter tla =
+        run(FailingAndSkippingSetupsSample.class, FailurePolicy.CONTINUE, lazy);
 
+    assertThat(tla.getSkippedTests()).hasSize(2);
+    Map<String, Throwable> throwables = skippedTestThrowables(tla);
     assertThat(throwables).containsOnlyKeys("failing", "skipping");
     assertThat(throwables.get("failing"))
         .isInstanceOf(IllegalStateException.class)
@@ -63,14 +66,10 @@ public class Issue3627Test extends SimpleBaseTest {
 
     assertThat(tla.getConfigurationFailures()).hasSize(1);
     Throwable failure = tla.getConfigurationFailures().get(0).getThrowable();
+    assertThat(tla.getSkippedTests()).hasSize(5);
     assertThat(skippedTestThrowables(tla))
         .containsOnlyKeys("first", "second", "third", "fourth", "fifth")
         .allSatisfy((name, throwable) -> assertThat(throwable).isSameAs(failure));
-  }
-
-  private static Map<String, Throwable> skippedTestThrowables(
-      Class<?> testClass, FailurePolicy policy, boolean lazy) {
-    return skippedTestThrowables(run(testClass, policy, lazy));
   }
 
   private static TestListenerAdapter run(Class<?> testClass, FailurePolicy policy, boolean lazy) {
@@ -83,6 +82,8 @@ public class Issue3627Test extends SimpleBaseTest {
     return tla;
   }
 
+  // Each test checks the number of skipped results first: a second result for the same instance
+  // would replace the first one in this map.
   private static Map<String, Throwable> skippedTestThrowables(TestListenerAdapter tla) {
     // Not Collectors.toMap: it rejects a null throwable, and the assertions should report one.
     Map<String, Throwable> throwables = new HashMap<>();
