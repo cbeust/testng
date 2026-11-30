@@ -133,10 +133,14 @@ public class FileStringBuffer implements IBuffer {
   private static void copy(StringBuilder input, Writer output) throws IOException {
     int length = input.length();
     char[] chunk = new char[Math.min(length, WRITE_CHUNK)];
-    for (int start = 0; start < length; start += WRITE_CHUNK) {
-      int end = Math.min(start + WRITE_CHUNK, length);
-      input.getChars(start, end, chunk, 0);
-      output.write(chunk, 0, end - start);
+    int start = 0;
+    while (start < length) {
+      // Counted from what is left, not as `start + WRITE_CHUNK`: that sum overflows on the last
+      // chunk of a builder longer than 2,147,475,456 characters.
+      int count = Math.min(WRITE_CHUNK, length - start);
+      input.getChars(start, start + count, chunk, 0);
+      output.write(chunk, 0, count);
+      start += count;
     }
   }
 
