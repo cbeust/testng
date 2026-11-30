@@ -115,6 +115,34 @@ class ApiCompatibilityGateTest {
     }
 
     @Test
+    fun acceptedClassChangePassesTheGate() {
+        val gate = runGate(
+            v1 = "public class Api { public void kept() {} }",
+            v2 = "public final class Api { public void kept() {} }",
+            expectFailure = false,
+        )
+        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+        // japicmp still reports the change; only the gate's summary leaves it out.
+        assertEquals(gate.incompatibilities, listOf(NOT_EXTENDABLE), gate.xml)
+        assertEquals(gate.summaryRows(NOT_EXTENDABLE), 0, gate.markdown)
+        assertTrue(gate.markdown.contains("## Binary incompatibilities (0)"), gate.markdown)
+        assertTrue(gate.markdown.contains("## Source incompatibilities (0)"), gate.markdown)
+    }
+
+    @Test
+    fun removedMethodInAClassWithAnAcceptedChangeFailsTheGate() {
+        val gate = runGate(
+            v1 = "public class Api { public void kept() {} public void removed() {} }",
+            v2 = "public final class Api { public void kept() {} }",
+        )
+        gate.assertFailed(binary = 1, source = 1)
+        val removed = ApiIncompatibility("fixture.Api", "method removed()", "METHOD_REMOVED", false, false)
+        assertEquals(gate.incompatibilities.toSet(), setOf(NOT_EXTENDABLE, removed), gate.xml)
+        assertEquals(gate.summaryRows(NOT_EXTENDABLE), 0, gate.markdown)
+        assertEquals(gate.summaryRows(removed), 2, gate.markdown)
+    }
+
+    @Test
     fun identicalApisPassTheGateWithEmptySections() {
         val api = "public class Api { public void kept() {} }"
         val gate = runGate(v1 = api, v2 = api, expectFailure = false)
@@ -148,10 +176,14 @@ class ApiCompatibilityGateTest {
         fun assertIncompatibilities(vararg expected: ApiIncompatibility) {
             assertEquals(incompatibilities, expected.toList(), xml)
             for (it in expected) {
-                val row = "| `${it.className}` | `${it.element}` | ${it.change} |"
-                val rows = markdown.lines().count { line -> line == row }
-                assertEquals(rows, listOf(it.binaryCompatible, it.sourceCompatible).count { ok -> !ok }, markdown)
+                assertEquals(summaryRows(it), listOf(it.binaryCompatible, it.sourceCompatible).count { ok -> !ok }, markdown)
             }
+        }
+
+        /** How many times the summary sections of report.md list [incompatibility]. */
+        fun summaryRows(incompatibility: ApiIncompatibility): Int {
+            val row = "| `${incompatibility.className}` | `${incompatibility.element}` | ${incompatibility.change} |"
+            return markdown.lines().count { line -> line == row }
         }
     }
 
@@ -183,6 +215,9 @@ class ApiCompatibilityGateTest {
     }
 
     private companion object {
+        // The fixture build accepts this change on fixture.Api.
+        val NOT_EXTENDABLE = ApiIncompatibility("fixture.Api", "class", "CLASS_NOW_NOT_EXTENDABLE", false, false)
+
         val BUILD_SCRIPT =
             """
             import buildlogic.configureApiCompatibilityGate
@@ -218,6 +253,7 @@ class ApiCompatibilityGateTest {
                     blocking = true,
                     packages = provider { emptyList() },
                     reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
+                    acceptedClassChanges = mapOf("fixture.Api" to "CLASS_NOW_NOT_EXTENDABLE"),
                 )
             }
             """.trimIndent()

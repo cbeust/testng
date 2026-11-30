@@ -459,9 +459,10 @@ cache prints nothing, but the reports still list the incompatibilities. Add `--r
 warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun`.
 `check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
 it on its own and uploads the reports as the `japicmp-report` artifact.
-Accepted breaks are excluded one element at a time (a class only when the change is on the class
-itself, never a package or a change type) in `testng.api-compatibility.gradle.kts`, each with a
-comment naming its PR. A break in an `org.testng.internal*` package exported through OSGi may be
+`testng.api-compatibility.gradle.kts` lists the accepted breaks, each with a comment naming its
+PR. A break on a member is excluded one member at a time. A break on a class itself is accepted by
+its change type, for example `CLASS_NOW_NOT_EXTENDABLE`, so the gate still checks the members of
+that class. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
 accepted when `CHANGES.txt` records it under *Possible backward incompatible changes*.
 `compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
 `build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in

@@ -37,12 +37,17 @@ import org.w3c.dom.Node
  * @param reportDirectory where `index.html`, `report.md` and `report.xml` are written.
  * @param osgiExportedPackages packages exported through OSGi `Export-Package`; when given, each
  *   summary row says whether its class's package is one of them. Null leaves the column out.
+ * @param acceptedClassChanges class-level changes that the gate accepts, as the class name mapped
+ *   to the japicmp change type, for example `CLASS_NOW_NOT_EXTENDABLE`. The gate still checks the
+ *   members of these classes, and every other change on the class itself. A `classExcludes` entry
+ *   would take the whole class out of the comparison.
  */
 fun JapicmpTask.configureApiCompatibilityGate(
     blocking: Boolean,
     packages: Provider<List<String>>,
     reportDirectory: Provider<Directory>,
     osgiExportedPackages: Provider<List<String>>? = null,
+    acceptedClassChanges: Map<String, String> = emptyMap(),
 ) {
     accessModifier.set("protected")
     ignoreMissingClasses.set(false)
@@ -57,6 +62,7 @@ fun JapicmpTask.configureApiCompatibilityGate(
     // The summary action is not an input of the task by itself, so a cached report-only run must
     // not satisfy a blocking one.
     inputs.property("failOnIncompatibility", blocking)
+    inputs.property("acceptedClassChanges", acceptedClassChanges)
 
     htmlOutputFile.set(reportDirectory.map { it.file("index.html") })
     mdOutputFile.set(reportDirectory.map { it.file("report.md") })
@@ -64,7 +70,9 @@ fun JapicmpTask.configureApiCompatibilityGate(
 
     doLast(
         "summarise and gate API incompatibilities",
-        ApiCompatibilitySummary(xmlOutputFile, mdOutputFile, htmlOutputFile, blocking, osgiExportedPackages),
+        ApiCompatibilitySummary(
+            xmlOutputFile, mdOutputFile, htmlOutputFile, blocking, osgiExportedPackages, acceptedClassChanges,
+        ),
     )
 }
 
@@ -220,10 +228,13 @@ class ApiCompatibilitySummary(
     private val htmlReport: Provider<RegularFile>,
     private val blocking: Boolean,
     private val osgiExportedPackages: Provider<List<String>>? = null,
+    private val acceptedClassChanges: Map<String, String> = emptyMap(),
 ) : Action<Task> {
     override fun execute(task: Task) {
         val xml = xmlReport.get().asFile
-        val incompatibilities = readApiIncompatibilities(xml)
+        val incompatibilities = readApiIncompatibilities(xml).filterNot {
+            it.element == "class" && acceptedClassChanges[it.className] == it.change
+        }
         val osgi = osgiExportedPackages?.get()
         // With onlyModified, the stock reports write no results nor table of contents when no
         // class changed; the summary then goes before their footer.

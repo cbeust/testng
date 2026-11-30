@@ -96,18 +96,20 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         packages = provider { emptyList() },
         reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
+        // A change on the class itself is accepted by its change type, after japicmp runs. A
+        // classExcludes entry would hide every later break in the class.
+        acceptedClassChanges = mapOf(
+            // #3420: final value types, recorded in CHANGES.txt.
+            "org.testng.internal.collections.Pair" to "CLASS_NOW_NOT_EXTENDABLE",
+            "org.testng.internal.IObject\$IdentifiableObject" to "CLASS_NOW_NOT_EXTENDABLE",
+            "org.testng.internal.KeyAwareAutoCloseableLock\$AutoReleasable" to "CLASS_NOW_NOT_EXTENDABLE",
+        ),
     )
 
     // Accepted breaks, one entry per element, never a package or a change type, so anything else
     // still fails the check. Each comment names the PR that made the change. Internal packages
     // exported through OSGi may break when the break is recorded under "Possible backward
     // incompatible changes" in CHANGES.txt.
-    classExcludes.addAll(
-        // #3420: final value types, recorded in CHANGES.txt.
-        "org.testng.internal.collections.Pair",
-        "org.testng.internal.IObject\$IdentifiableObject",
-        "org.testng.internal.KeyAwareAutoCloseableLock\$AutoReleasable",
-    )
     methodExcludes.addAll(
         // #3439: priority() has a default (0), so no source using the annotations breaks.
         "org.testng.annotations.AfterClass#priority()",
