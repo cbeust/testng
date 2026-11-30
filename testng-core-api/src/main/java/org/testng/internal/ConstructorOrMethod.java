@@ -30,6 +30,26 @@ public class ConstructorOrMethod {
     this.member = RuntimeBehavior.internReflectiveMembers() ? ExecutableCache.DEFAULT.intern(e) : e;
   }
 
+  /**
+   * Kept for binary compatibility: code compiled against TestNG 7.12.0 and earlier calls this
+   * constructor, not {@link #ConstructorOrMethod(Executable)}.
+   *
+   * @param method the method to wrap
+   */
+  public ConstructorOrMethod(Method method) {
+    this((Executable) method);
+  }
+
+  /**
+   * Kept for binary compatibility: code compiled against TestNG 7.12.0 and earlier calls this
+   * constructor, not {@link #ConstructorOrMethod(Executable)}.
+   *
+   * @param constructor the constructor to wrap
+   */
+  public ConstructorOrMethod(Constructor<?> constructor) {
+    this((Executable) constructor);
+  }
+
   public Class<?> getDeclaringClass() {
     return member.getDeclaringClass();
   }
