@@ -31,8 +31,10 @@ public class FileStringBuffer implements IBuffer {
    * The number of characters that {@link #toWriter(Writer)} copies from the in-memory builder into
    * each write to the destination.
    *
-   * <p>A default {@link BufferedWriter} has a buffer of this size. The destination therefore gets
-   * the same writes as from a {@code BufferedWriter} that receives the whole content at once.
+   * <p>The value is the default buffer size of {@link BufferedWriter} in OpenJDK, which {@code
+   * toWriter} used to pass the whole content through. On such a JDK the destination therefore gets
+   * writes of the same sizes as before. The Java API does not specify that buffer size, so another
+   * JDK may have split the content differently; nothing depends on the sizes matching.
    * Package-private so the tests can put a surrogate pair on this boundary.
    */
   static final int WRITE_CHUNK = 8192;
@@ -92,6 +94,27 @@ public class FileStringBuffer implements IBuffer {
         : -1;
   }
 
+  /**
+   * Writes the content of this buffer to {@code fw}.
+   *
+   * <p>What happens to {@code fw} depends on where the content is:
+   *
+   * <ul>
+   *   <li>A buffer that never spilled writes its content to {@code fw} 8192 characters at a time,
+   *       then closes {@code fw}. It also closes {@code fw} after a failed write. If closing fails
+   *       too, that failure is added to the write failure as a suppressed exception.
+   *   <li>A buffer that spilled copies its temporary file to {@code fw} through a {@link
+   *       BufferedWriter}, then flushes {@code fw} and leaves it open, also after a failed write.
+   *       The caller closes it.
+   * </ul>
+   *
+   * <p>A buffer that failed to spill earlier throws before it writes anything, and leaves {@code
+   * fw} open.
+   *
+   * @throws IllegalArgumentException if {@code fw} is null
+   * @throws IllegalStateException if the content cannot be read or written, with the {@link
+   *     IOException} as its cause, or if the buffer failed to spill earlier
+   */
   @Override
   public void toWriter(Writer fw) {
     if (fw == null) {

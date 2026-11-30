@@ -166,6 +166,25 @@ public class FileStringBufferTest {
     assertThat(destination.closed).as("the destination is still open").isTrue();
   }
 
+  @Test(description = "GITHUB-3628")
+  public void aCloseThatFailsAfterAFailedWriteIsSuppressedByTheWriteFailure() {
+    // The write failure says what went wrong; the close failure only follows from it.
+    FileStringBuffer buffer =
+        inMemory(FileStringBuffer.MAX, numbered(3 * FileStringBuffer.WRITE_CHUNK));
+    RecordingWriter destination = new RecordingWriter(2, true);
+
+    assertThatThrownBy(() -> buffer.toWriter(destination))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("A buffer could not be written out")
+        .cause()
+        .isInstanceOf(IOException.class)
+        .hasMessage("write 2 fails")
+        .hasSuppressedException(new IOException("close fails"));
+    assertThat(destination.writes)
+        .containsExactly(FileStringBuffer.WRITE_CHUNK, FileStringBuffer.WRITE_CHUNK);
+    assertThat(destination.closed).as("the destination was not asked to close").isTrue();
+  }
+
   /** Increasing numbers, so a chunk that is written twice or out of order changes the text. */
   private static String numbered(int size) {
     StringBuilder text = new StringBuilder(size + 8);
@@ -457,17 +476,28 @@ public class FileStringBufferTest {
     public void close() {}
   }
 
-  /** A destination that keeps what each write gives it, and fails one write when asked to. */
+  /**
+   * A destination that keeps what each write gives it, and fails one write, and its close, when
+   * asked to.
+   */
   private static final class RecordingWriter extends Writer {
     /** The number of the write that fails, counted from 1, or 0 for none. */
     private final int failingWrite;
+
+    /** Whether {@link #close()} throws, after it records that it was called. */
+    private final boolean failingClose;
 
     private final List<Integer> writes = new ArrayList<>();
     private final StringBuilder received = new StringBuilder();
     private boolean closed;
 
     RecordingWriter(int failingWrite) {
+      this(failingWrite, false);
+    }
+
+    RecordingWriter(int failingWrite, boolean failingClose) {
       this.failingWrite = failingWrite;
+      this.failingClose = failingClose;
     }
 
     @Override
@@ -483,8 +513,11 @@ public class FileStringBufferTest {
     public void flush() {}
 
     @Override
-    public void close() {
+    public void close() throws IOException {
       closed = true;
+      if (failingClose) {
+        throw new IOException("close fails");
+      }
     }
   }
 
