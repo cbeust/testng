@@ -283,7 +283,8 @@ Possible backward incompatible changes:
   constructor maps each tag to the class the tag names. The map now keeps each tag that names a
   class, where put replaced the earlier one.
 - org.testng.internal.IInstanceIdentity.isIdentityAware(Object[]) is removed (PR #3399). The package
-  is internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
+  is internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method
+  replaces it: test each object with instanceof IInstanceIdentity, which is what it did.
 - org.testng.internal.invokers.IConfigInvoker declares currentFailureMark(), and its five-argument
   hasConfigurationFailureFor(ITestNGMethod, ITestNGMethod, String[], IClass, Object) is replaced by
   a six-argument one that takes the failure mark to ignore (PR #3453). The package is internal and
