@@ -85,8 +85,8 @@ buildParameters {
         description.set("Skip the japicmp API compatibility check of the published jar")
     }
     bool("failOnApiCompatibility") {
-        defaultValue.set(false)
-        description.set("Fail japicmp on binary or source incompatibilities with apiBaselineVersion")
+        defaultValue.set(true)
+        description.set("Fail japicmp on binary or source incompatibilities with apiBaselineVersion (false: report only)")
     }
     string("apiBaselineVersion") {
         defaultValue.set("7.12.0")

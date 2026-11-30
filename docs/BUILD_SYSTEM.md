@@ -82,7 +82,7 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 -PskipModernizer=true         # Skip the Modernizer audit
 -PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
 -PskipApiCompatibility=true   # Skip the japicmp API compatibility check
--PfailOnApiCompatibility=true # Fail on API incompatibilities (default: false, report only)
+-PfailOnApiCompatibility=false # Only report API incompatibilities (default: true, fail)
 -PapiBaselineVersion=7.12.0   # Release the API is compared with (default: 7.12.0)
 ```
 
@@ -453,8 +453,8 @@ missing dependency fails the task only then: dropping one that no compared class
 green. The reports are `testng/build/reports/japicmp/index.html`, `report.md` and `report.xml`;
 the first two list binary and source incompatibilities in separate sections, with an
 `OSGi-exported` column that says whether the row's package is in the `Export-Package` header of
-either jar. It only reports until `-PfailOnApiCompatibility=true`, which makes either kind fail the
-task. `check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
+either jar. Either kind fails the task; `-PfailOnApiCompatibility=false` only reports them.
+`check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
 it on its own and uploads the reports as the `japicmp-report` artifact.
 Accepted breaks are excluded one element at a time (a class only when the change is on the class
 itself, never a package or a change type) in `testng.api-compatibility.gradle.kts`, each with a

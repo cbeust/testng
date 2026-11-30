@@ -90,7 +90,7 @@ jobs:
           name: rewrite-patch
           path: build/reports/rewrite/rewrite.patch
           if-no-files-found: ignore
-      # Report only until failOnApiCompatibility is switched on; reproducible locally with
+      # Fails on any API incompatibility left unexcluded; reproducible locally with
       # ./gradlew :testng:japicmp. Runs even when OpenRewrite failed, so both gates report.
       - name: Check API compatibility with the last release
         if: ${{ !cancelled() }}

@@ -14,7 +14,8 @@ plugins {
 // Applied to :testng only, the one published module: the jar consumers get is mergedJar, so that
 // is what is compared, not the per-module jars it is merged from.
 //
-// Report only until -PfailOnApiCompatibility=true; -PskipApiCompatibility=true skips the task.
+// Blocking by default: any incompatibility left unexcluded fails the task.
+// -PfailOnApiCompatibility=false only reports; -PskipApiCompatibility=true skips the task.
 
 val baselineVersion = buildParameters.apiBaselineVersion
 val blocking = buildParameters.failOnApiCompatibility
