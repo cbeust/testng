@@ -17,6 +17,7 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -91,6 +92,104 @@ public class FileStringBufferTest {
     assertThat(target.getInMemorySize()).isEqualTo(size);
     assertThat(target.toString()).isEqualTo(content);
     assertThat(source.getInMemorySize()).isEqualTo(size);
+  }
+
+  @DataProvider
+  public Object[][] inMemoryContents() {
+    int chunk = FileStringBuffer.WRITE_CHUNK;
+    // The threshold of new FileStringBuffer().
+    int threshold = FileStringBuffer.MAX;
+    return new Object[][] {
+      {threshold, 0},
+      {threshold, 1},
+      {threshold, chunk - 1},
+      {threshold, chunk},
+      {threshold, chunk + 1},
+      {threshold, 2 * chunk + 1},
+      {threshold, threshold},
+      {threshold, threshold + 1},
+      // The most the builder holds: the threshold, then one string too short to go to the file.
+      {threshold, threshold + DIRECT_TO_FILE - 1},
+      // A large `maxCharacters` lets the builder hold far more before it spills.
+      {10 * threshold, 5 * threshold},
+    };
+  }
+
+  @Test(dataProvider = "inMemoryContents", description = "GITHUB-3628")
+  public void aBufferThatNeverSpilledIsWrittenOutInChunks(int maxCharacters, int size) {
+    String content = numbered(size);
+    FileStringBuffer buffer = inMemory(maxCharacters, content);
+    RecordingWriter destination = new RecordingWriter(0);
+
+    buffer.toWriter(destination);
+
+    List<Integer> chunks = new ArrayList<>();
+    for (int start = 0; start < size; start += FileStringBuffer.WRITE_CHUNK) {
+      chunks.add(Math.min(FileStringBuffer.WRITE_CHUNK, size - start));
+    }
+    assertThat(destination.received.toString()).isEqualTo(content);
+    assertThat(destination.writes).containsExactlyElementsOf(chunks);
+    assertThat(destination.closed).as("the destination is still open").isTrue();
+    assertThat(buffer.getInMemorySize()).isEqualTo(size);
+    assertThat(buffer.toString()).isEqualTo(content);
+  }
+
+  @Test(description = "GITHUB-3628")
+  public void aSurrogatePairSplitBetweenTwoWritesStaysWholeInTheFilteredDocument() {
+    // The pair starts in the last character of the first write. addBuffer streams a source of this
+    // size through XmlCharFilteringWriter, which holds the high surrogate back for the next write.
+    String head = "a".repeat(FileStringBuffer.WRITE_CHUNK - 1) + SUPPLEMENTARY;
+    String tail = "b".repeat(DIRECT_TO_FILE);
+    FileStringBuffer source = inMemory(FileStringBuffer.MAX, head + "\u0001" + tail);
+    FileStringBuffer target = new FileStringBuffer();
+
+    new XMLStringBuffer(target, "").addBuffer(new XMLStringBuffer(source, ""));
+
+    // U+0001 is not allowed in XML 1.0, so the filter drops it.
+    assertThat(target.toString()).isEqualTo(head + tail);
+  }
+
+  @Test(description = "GITHUB-3628")
+  public void aWriteThatFailsPartWayStopsTheCopyAndClosesTheDestination() {
+    // The destination is closed after a failed write too, as after a copy that succeeds. Before,
+    // it stayed open unless the failed write was the last one.
+    FileStringBuffer buffer =
+        inMemory(FileStringBuffer.MAX, numbered(3 * FileStringBuffer.WRITE_CHUNK));
+    RecordingWriter destination = new RecordingWriter(2);
+
+    assertThatThrownBy(() -> buffer.toWriter(destination))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("A buffer could not be written out")
+        .hasRootCauseMessage("write 2 fails");
+    assertThat(destination.writes)
+        .containsExactly(FileStringBuffer.WRITE_CHUNK, FileStringBuffer.WRITE_CHUNK);
+    assertThat(destination.closed).as("the destination is still open").isTrue();
+  }
+
+  /** Increasing numbers, so a chunk that is written twice or out of order changes the text. */
+  private static String numbered(int size) {
+    StringBuilder text = new StringBuilder(size + 8);
+    for (int i = 0; text.length() < size; i++) {
+      text.append(i).append(',');
+    }
+    return text.substring(0, size);
+  }
+
+  /**
+   * Returns a buffer that holds {@code content} and has not spilled.
+   *
+   * <p>The builder spills on an append that finds it over {@code maxCharacters}. The last append
+   * can therefore take it past that size.
+   */
+  private static FileStringBuffer inMemory(int maxCharacters, String content) {
+    FileStringBuffer buffer = new FileStringBuffer(maxCharacters);
+    int upToThreshold = Math.min(content.length(), maxCharacters);
+    for (int start = 0; start < upToThreshold; start += DIRECT_TO_FILE - 1) {
+      buffer.append(content.substring(start, Math.min(start + DIRECT_TO_FILE - 1, upToThreshold)));
+    }
+    buffer.append(content.substring(upToThreshold));
+    assertThat(buffer.getInMemorySize()).as("the fixture spilled").isEqualTo(content.length());
+    return buffer;
   }
 
   @Test
@@ -356,6 +455,37 @@ public class FileStringBufferTest {
 
     @Override
     public void close() {}
+  }
+
+  /** A destination that keeps what each write gives it, and fails one write when asked to. */
+  private static final class RecordingWriter extends Writer {
+    /** The number of the write that fails, counted from 1, or 0 for none. */
+    private final int failingWrite;
+
+    private final List<Integer> writes = new ArrayList<>();
+    private final StringBuilder received = new StringBuilder();
+    private boolean closed;
+
+    RecordingWriter(int failingWrite) {
+      this.failingWrite = failingWrite;
+    }
+
+    @Override
+    public void write(char[] characters, int offset, int length) throws IOException {
+      writes.add(length);
+      if (writes.size() == failingWrite) {
+        throw new IOException("write " + failingWrite + " fails");
+      }
+      received.append(characters, offset, length);
+    }
+
+    @Override
+    public void flush() {}
+
+    @Override
+    public void close() {
+      closed = true;
+    }
   }
 
   // The package this test now sits in is @NullMarked, and passing null is the point of the test.

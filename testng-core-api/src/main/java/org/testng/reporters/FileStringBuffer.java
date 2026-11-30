@@ -26,6 +26,17 @@ import org.testng.log4testng.Logger;
  */
 public class FileStringBuffer implements IBuffer {
   static final int MAX = 100000;
+
+  /**
+   * The number of characters that {@link #toWriter(Writer)} copies from the in-memory builder into
+   * each write to the destination.
+   *
+   * <p>A default {@link BufferedWriter} has a buffer of this size. The destination therefore gets
+   * the same writes as from a {@code BufferedWriter} that receives the whole content at once.
+   * Package-private so the tests can put a surrogate pair on this boundary.
+   */
+  static final int WRITE_CHUNK = 8192;
+
   private static final boolean VERBOSE = RuntimeBehavior.verboseMode();
   private static final Logger LOGGER = Logger.getLogger(FileStringBuffer.class);
 
@@ -89,11 +100,14 @@ public class FileStringBuffer implements IBuffer {
     }
     settleBeforeReading();
     try {
-      BufferedWriter bw = new BufferedWriter(fw);
       if (m_file == null) {
-        bw.write(m_sb.toString());
-        bw.close();
+        // This path closes the destination when it ends, also after a failed write. The spilled
+        // path below only flushes it.
+        try (Writer destination = fw) {
+          copy(m_sb, destination);
+        }
       } else {
+        BufferedWriter bw = new BufferedWriter(fw);
         try (FileReader reader = new FileReader(m_file, StandardCharsets.UTF_8)) {
           copy(reader, bw);
         }
@@ -105,6 +119,24 @@ public class FileStringBuffer implements IBuffer {
       // both branches above -- a buffer that never spilled has no temporary file, and the fault
       // there is the destination, which is the likelier one while index.html is being written.
       throw new IllegalStateException("A buffer could not be written out", e);
+    }
+  }
+
+  /**
+   * Writes the content of {@code input} to {@code output}, {@link #WRITE_CHUNK} characters at a
+   * time.
+   *
+   * <p>Each chunk goes through the same array. {@code input.toString()} would copy all of the
+   * content at once, and a buffer with a large {@code maxCharacters} holds a lot of content before
+   * it spills.
+   */
+  private static void copy(StringBuilder input, Writer output) throws IOException {
+    int length = input.length();
+    char[] chunk = new char[Math.min(length, WRITE_CHUNK)];
+    for (int start = 0; start < length; start += WRITE_CHUNK) {
+      int end = Math.min(start + WRITE_CHUNK, length);
+      input.getChars(start, end, chunk, 0);
+      output.write(chunk, 0, end - start);
     }
   }
 
