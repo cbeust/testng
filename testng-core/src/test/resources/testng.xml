@@ -363,11 +363,13 @@
       <class name="org.testng.dependent.DepBugSampleTest" />
       <class name="org.testng.dependent.DepBugVerifyTest" />
       <class name="org.testng.dependent.DependsOnProtectedMethodTest" />
+      <class name="org.testng.dependent.issue3201.IssueTest"/>
       <class name="test.dependsongroup.DependsOnGroupsTest" />
       <class name="org.testng.dependent.GroupByInstancesTest" />
       <class name="org.testng.dependent.xml.GroupDependencyTest" />
       <class name="org.testng.dependent.DependencyFixTest"/>
       <class name="org.testng.dependent.issue1648.TestRunner"/>
+      <class name="org.testng.dependent.issue2840.IssueTest"/>
       <class name="org.testng.dependent.issue3564.IssueTest"/>
     </classes>
   </test>
