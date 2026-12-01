@@ -153,16 +153,14 @@ public class MethodHelper {
   private static ITestNGMethod[] findDependedUponMethods(
       ITestNGMethod m, ITestNGMethod[] incoming, String[] dependencies) {
     ITestNGMethod[] methods =
-        Arrays.stream(incoming)
-            .filter(each -> !each.equals(m))
-            .filter(each -> isTopLevelOrSameTestClass(each, m))
-            .toArray(ITestNGMethod[]::new);
+        Arrays.stream(incoming).filter(each -> !each.equals(m)).toArray(ITestNGMethod[]::new);
     String canonicalMethodName = calculateMethodCanonicalName(m);
     Pair<String, Predicate<ITestNGMethod>> filterPair = filterToUse(m);
     String annotationType = filterPair.first();
     Predicate<ITestNGMethod> predicate = filterPair.second();
 
-    if (isConfigurationMethod(m)) {
+    boolean isConfiguration = isConfigurationMethod(m);
+    if (isConfiguration) {
       methods =
           Arrays.stream(incoming)
               .filter(tm -> !tm.equals(m)) // exclude the current config method from the list
@@ -184,9 +182,15 @@ public class MethodHelper {
       boolean foundAtLeastAMethod = false;
 
       if (null != fullyQualifiedRegexp) {
+        ITestNGMethod[] candidates =
+            isConfiguration
+                ? methods
+                : Arrays.stream(methods)
+                    .filter(each -> canBeNamedBy(fullyQualifiedRegexp, each, m))
+                    .toArray(ITestNGMethod[]::new);
         // Escapes $ in regexps as it is not meant for end - line matching, but inner class matches.
         regexp = fullyQualifiedRegexp.replace("$", "\\$");
-        MatchResults results = matchMethod(methods, regexp);
+        MatchResults results = matchMethod(candidates, regexp);
         foundAtLeastAMethod = results.foundAtLeastAMethod;
         vResult.addAll(results.matchedMethods);
         if (!foundAtLeastAMethod) {
@@ -199,7 +203,7 @@ public class MethodHelper {
                 (m.getTestClass() != null ? m.getTestClass().getRealClass() : m.getRealClass())
                     .getName();
             newMethodName = clazzName + regexp.substring(lastIndex);
-            results = matchMethod(methods, newMethodName);
+            results = matchMethod(candidates, newMethodName);
             foundAtLeastAMethod = results.foundAtLeastAMethod;
             vResult.addAll(results.matchedMethods);
           }
@@ -665,13 +669,16 @@ public class MethodHelper {
   /**
    * Nested-class methods stay out of regex {@code dependsOnMethods} matching (GITHUB-141), but a
    * nested test class must still see its own siblings (GITHUB-3222), including methods inherited
-   * onto that nested class.
+   * onto that nested class. A value that starts with the binary name of a nested class, such as
+   * {@code com.example.Outer$Inner.method}, names that class, so the value can match its methods
+   * (GITHUB-3626).
    */
-  private static boolean isTopLevelOrSameTestClass(
-      ITestNGMethod candidate, ITestNGMethod dependant) {
+  private static boolean canBeNamedBy(
+      String dependency, ITestNGMethod candidate, ITestNGMethod dependant) {
     Class<?> candidateClass = effectiveTestClass(candidate);
     return Objects.isNull(candidateClass.getEnclosingClass())
-        || candidateClass.equals(effectiveTestClass(dependant));
+        || candidateClass.equals(effectiveTestClass(dependant))
+        || dependency.startsWith(candidateClass.getName() + ".");
   }
 
   private static Class<?> effectiveTestClass(ITestNGMethod method) {

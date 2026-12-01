@@ -43,6 +43,9 @@ public @interface Test {
    *
    * <p>If some of these methods have been overloaded, all the overloaded versions will be run.
    *
+   * <p>A value names a method of a static nested class with the binary name of that class, for
+   * example {@code com.example.Outer$Inner.method}. {@link Class#getName()} returns that name.
+   *
    * @return the value
    */
   String[] dependsOnMethods() default {};
