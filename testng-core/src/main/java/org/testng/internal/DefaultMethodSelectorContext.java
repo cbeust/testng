@@ -5,7 +5,10 @@ import java.util.Map;
 import org.testng.IMethodSelectorContext;
 
 /**
- * Simple implementation of IMethodSelectorContext
+ * The default {@link IMethodSelectorContext}.
+ *
+ * <p>It holds a map in which the method selectors can share data, and a flag that tells TestNG not
+ * to ask the next method selectors. TestNG creates one context for each method that it checks.
  *
  * <p>Created on Jan 3, 2007
  *

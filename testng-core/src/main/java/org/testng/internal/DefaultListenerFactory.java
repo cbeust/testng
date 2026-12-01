@@ -10,14 +10,22 @@ import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
 
 /**
- * When no {@link ITestNGListenerFactory} implementations are available, TestNG defaults to this
- * implementation for instantiating listeners.
+ * Creates listeners when no other {@link ITestNGListenerFactory} is set.
+ *
+ * <p>TestNG uses this factory when no {@code @Listeners} annotation names a listener factory, and
+ * the configuration has none either.
  */
 public final class DefaultListenerFactory implements ITestNGListenerFactory {
 
   private final ITestObjectFactory m_objectFactory;
   private final ITestContext context;
 
+  /**
+   * Creates a listener factory.
+   *
+   * @param objectFactory the factory that creates the listener objects.
+   * @param context the context of the {@code <test>}.
+   */
   public DefaultListenerFactory(ITestObjectFactory objectFactory, ITestContext context) {
     this.m_objectFactory = objectFactory;
     this.context = context;

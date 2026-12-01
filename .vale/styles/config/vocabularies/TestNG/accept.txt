@@ -17,6 +17,7 @@ Diotalevi
 Filippo
 Fizzbuzz
 Gradle
+Graphviz
 Guice
 Hani
 Hashtable
@@ -240,6 +241,7 @@ ints
 invocationCount
 invocationCounts
 invokedMethod
+isBefore
 isIncluded
 isStart
 isStatic

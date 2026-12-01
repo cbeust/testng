@@ -16,7 +16,12 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IDynamicGraph;
 import org.testng.IExecutionVisualiser;
 
-/** Representation of the graph of methods. */
+/**
+ * A graph of methods that tells which methods are free to run.
+ *
+ * <p>An edge from A to B means that A waits for B. Each edge has a weight, the ordinal of a {@link
+ * org.testng.TestRunner.PriorityWeight}. Each node is ready, running or finished.
+ */
 public class DynamicGraph<T> implements IDynamicGraph<T> {
 
   private final Set<T> m_nodesReady = new LinkedHashSet<>();
@@ -25,17 +30,24 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
   private final Edges<T> m_edges = new Edges<>();
   private Set<IExecutionVisualiser> visualisers = new HashSet<>();
 
-  /** Add a node to the graph. */
+  /** Adds a node to the graph, as ready to run. */
   @Override
   public boolean addNode(T node) {
     return m_nodesReady.add(node);
   }
 
   /**
-   * @param weight - Represents one of {@link org.testng.TestRunner.PriorityWeight} ordinals
-   *     indicating the weightage of a particular node in the graph
-   * @param from - Represents the edge that depends on another edge.
-   * @param to - Represents the edge on which another edge depends upon.
+   * Adds an edge that makes {@code from} wait for {@code to}.
+   *
+   * <p>When the edge already exists, it keeps the higher weight. An edge from a node to itself is
+   * dropped.
+   *
+   * @param weight the weight of the edge, the ordinal of a {@link
+   *     org.testng.TestRunner.PriorityWeight}.
+   * @param from the node that waits.
+   * @param to the node that has to finish first.
+   * @throws IllegalStateException when the edge from {@code to} to {@code from} exists with the
+   *     same weight. That is a circular dependency.
    */
   @Override
   public void addEdge(int weight, T from, T to) {
@@ -47,7 +59,7 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     visualisers = listener;
   }
 
-  /** Add an edge between two nodes. */
+  /** Adds an edge from {@code from} to each node in {@code tos}, with the same weight. */
   @Override
   public void addEdges(int weight, T from, Iterable<T> tos) {
     for (T to : tos) {
@@ -55,14 +67,21 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     }
   }
 
-  /** @return a set of all the nodes that don't depend on any other nodes. */
+  /**
+   * Returns the ready nodes that can run now.
+   *
+   * <p>These are the ready nodes that wait for no other node. When there is none and no node runs,
+   * the graph ignores the edges with the lowest weight. Then a ready node whose edges all have that
+   * weight is free too. Last, this method leaves out a node that waits for another node of the
+   * result.
+   */
   @Override
   public List<T> getFreeNodes() {
-    // Get a list of nodes that are ready and have no outgoing edges.
+    // Take the ready nodes that have no outgoing edges.
     Set<T> free = new LinkedHashSet<>(m_nodesReady);
     free.removeAll(m_edges.fromNodes());
 
-    // if all nodes have dependencies, then we can ignore the lowest one if nothing else is running
+    // When every ready node waits and nothing runs, ignore the edges with the lowest weight.
     if (free.isEmpty() && m_nodesRunning.isEmpty()) {
       int lowestWeight = m_edges.getLowestEdgeWeight(m_nodesReady);
       for (T node : m_nodesReady) {
@@ -72,11 +91,11 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
       }
     }
 
-    // Filter result: remove node if the result contains all nodes from an edge
+    // Leave out a node that waits for another node of the result.
     List<T> finalResult = new ArrayList<>();
     for (T node : free) {
       Map<T, Integer> edges = m_edges.from(node);
-      // disjoint returns true if the two collections have no common items.
+      // disjoint() returns true when the two collections have no item in common.
       if (edges == null || Collections.disjoint(edges.keySet(), free)) {
         finalResult.add(node);
       }
@@ -101,7 +120,7 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
         .orElse(new ArrayList<>());
   }
 
-  /** Set the status for a set of nodes. */
+  /** Sets the status of each node in {@code nodes}. */
   @Override
   public void setStatus(Collection<T> nodes, Status status) {
     for (T n : nodes) {
@@ -109,7 +128,14 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     }
   }
 
-  /** Set the status for a node. */
+  /**
+   * Sets the status of {@code node}. Then it sends the new graph to each {@link
+   * IExecutionVisualiser}.
+   *
+   * <p>When a node finishes, the graph removes its edges. First it links the nodes that waited for
+   * it to the nodes that it waited for, so that the order between them stays. It skips a link when
+   * the edge into the node has a higher weight than the edge out of it.
+   */
   @Override
   public void setStatus(T node, Status status) {
     switch (status) {
@@ -125,13 +151,13 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
         Map<T, Integer> outgoingEdges = m_edges.from(node);
         Map<T, Integer> incomingEdges = m_edges.to(node);
         if (outgoingEdges != null && incomingEdges != null) {
-          // Add virtual edge before removing intermediate node. E.g.:
-          //   Given graph c -> b -> a, then add c -> a before removing b.
+          // Add a virtual edge before removing the node in the middle. For example, for the
+          // graph c -> b -> a, add c -> a before removing b.
           for (Map.Entry<T, Integer> out : outgoingEdges.entrySet()) {
             for (Map.Entry<T, Integer> in : incomingEdges.entrySet()) {
               // A one node cycle needs no guard here: Edges.addEdge drops a self edge by equals.
               if (in.getValue() > out.getValue()) {
-                // Don't add edges if we're patching up a lower weighted cycle.
+                // Do not add an edge that patches up a cycle of a lower weight.
                 continue;
               }
 
@@ -154,7 +180,7 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     this.visualisers.forEach(visualiser -> visualiser.consumeDotDefinition(toDot()));
   }
 
-  /** @return the number of nodes in this graph. */
+  /** Returns the number of nodes in this graph, whatever their status. */
   @Override
   public int getNodeCount() {
     return m_nodesReady.size() + m_nodesRunning.size() + m_nodesFinished.size();
@@ -199,7 +225,10 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     return s.substring(0, n2).replaceAll("\\Q.\\E", "_");
   }
 
-  /** @return a .dot file (GraphViz) version of this graph. */
+  /**
+   * Returns this graph in the DOT format of Graphviz. Yellow marks the free nodes, green the
+   * running nodes, and grey the finished nodes.
+   */
   @Override
   public String toDot() {
     String FREE = "[style=filled color=yellow]";
@@ -226,18 +255,16 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     return result.toString();
   }
 
-  /** For tests only */
+  /** Returns the outgoing edges of each node. Only tests use it. */
   Map<T, Map<T, Integer>> getEdges() {
     return m_edges.getEdges();
   }
 
-  /** Manage edges and weights between nodes. */
+  /** Keeps the edges between the nodes, with their weights. */
   private static class Edges<T> {
-    // Maps of edges in the graph organized by incoming or outgoing edges. The integer is the weight
-    // of the edge. It's
-    // important that these maps always stay consistent with each other. All modifications should go
-    // through addEdge
-    // and removeNode.
+    // The edges, once by the node they come in to and once by the node they go out of. The integer
+    // is the weight of the edge. The two maps must always hold the same edges, so change them only
+    // through addEdge() and removeNode().
     private final Map<T, Map<T, Integer>> m_incomingEdges = new ConcurrentHashMap<>();
     private final Map<T, Map<T, Integer>> m_outgoingEdges = new ConcurrentHashMap<>();
 
@@ -259,7 +286,7 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
       addEdgeToMap(m_outgoingEdges, from, to, weight);
     }
 
-    /** @return the set of nodes that have outgoing edges. */
+    /** Returns the nodes that have outgoing edges. */
     Set<T> fromNodes() {
       return m_outgoingEdges.keySet();
     }
@@ -277,12 +304,12 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     }
 
     /**
-     * Return the weight of the edge in the graph that is the reversed direction of edge. For
-     * example, if edge a -> b exists, and edge b -> a is passed in, then return a -> b.
+     * Returns the weight of the edge from {@code to} to {@code from}, the reverse of the edge that
+     * the caller names.
      *
-     * @param from - the from edge
-     * @param to - the to edge
-     * @return the weight of the reversed edge or null if edge does not exist
+     * @param from the node where the named edge starts.
+     * @param to the node where the named edge ends.
+     * @return the weight of the reverse edge, or {@code null} when it does not exist.
      */
     private @Nullable Integer findReversedEdge(T from, T to) {
       Map<T, Integer> edges = m_outgoingEdges.get(to);
@@ -290,10 +317,10 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     }
 
     /**
-     * Remove a node from the graph and all associated edges. Each edge needs to be removed from
-     * both maps to keep the maps in sync.
+     * Removes a node and all its edges. This method removes each edge from both maps, so that the
+     * maps stay the same.
      *
-     * @param node Node to remove.
+     * @param node the node to remove.
      */
     void removeNode(T node) {
       Map<T, Integer> outgoingEdges = m_outgoingEdges.remove(node);
@@ -320,8 +347,8 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
 
       int lowestWeight = Integer.MAX_VALUE;
       for (T node : intersection) {
-        // The intersection was taken against this very key set, so the lookup cannot miss.
-        // Not catching NoSuchElementException, because that would indicate our graph is corrupt.
+        // The intersection came from this same key set, so the lookup cannot miss. Do not catch
+        // the NoSuchElementException of an empty map, because that would mean the graph is broken.
         Map<T, Integer> weightMap = Objects.requireNonNull(m_outgoingEdges.get(node));
         lowestWeight = Math.min(lowestWeight, Collections.min(weightMap.values()));
       }
@@ -343,7 +370,8 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
     }
 
     /**
-     * Remove edges from a map given a node and a list of destination nodes. Given:
+     * Removes the edges between {@code node} and each node in {@code nodes} from one map. For
+     * example, take these maps:
      *
      * <pre>{@code
      * m_outgoingEdges:
@@ -357,8 +385,8 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
      *
      * }</pre>
      *
-     * Then, calling this method to remove node c on both maps as done in removeNode(), would result
-     * in a -> c and c -> a edges being removed.
+     * To remove node c, {@link #removeNode} calls this method on both maps. It removes the edges a
+     * -> c and c -> a.
      */
     private static <T> void removeEdgesFromMap(
         Map<T, Map<T, Integer>> map, Collection<T> nodes, T node) {
@@ -383,10 +411,7 @@ public class DynamicGraph<T> implements IDynamicGraph<T> {
       edges.put(n2, Math.max(weight, existingWeight != null ? existingWeight : Integer.MIN_VALUE));
     }
 
-    /**
-     * Allow raw access to the edges, but protect inside unmodifiableMaps. This is for tests,
-     * toString and toDot.
-     */
+    /** Returns the outgoing edges of each node, in maps that cannot change. Only tests use it. */
     Map<T, Map<T, Integer>> getEdges() {
       Map<T, Map<T, Integer>> edges = new HashMap<>();
       for (Map.Entry<T, Map<T, Integer>> es : m_outgoingEdges.entrySet()) {
