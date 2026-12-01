@@ -7,20 +7,20 @@ import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
 
 /**
- * Hides the parameter rows an {@code indices} restriction excludes, by answering {@code null} for
- * them rather than skipping them, so that a position survives even when its row does not. The five
- * consumers do three different things with such a placeholder:
+ * Hides the data provider rows that {@code indices} leaves out. It returns {@code null} for such a
+ * row, and does not skip it, so that the place of each row stays the same. The readers of this
+ * iterator treat a {@code null} row in different ways:
  *
  * <ul>
- *   <li>{@code MethodRunner.runInSequence} and {@code runInParallel} count it into {@code
- *       parametersIndex}. That is what keeps a reported -- and re-run -- index in the data
- *       provider's own numbering, and it is the reason the placeholder exists at all.
- *   <li>{@code TestInvoker}, when reporting a data-driven method as skipped, drops it.
- *   <li>{@code FactoryMethod} drops it too, which deliberately renumbers the *factory* axis:
- *       {@code @Factory(indices = ...)} selects among the rows that survived, not among the
- *       original ones. {@code test.dataprovider.IndicesTest.testIndicesFactory} pins that.
- *   <li>{@code TestInvoker.retryFailed} does neither: it walks to the target index and, if that
- *       position was excluded, keeps the values the retry came in with.
+ *   <li>{@code MethodRunner.runInSequence} and {@code runInParallel} count it in {@code
+ *       parametersIndex}. So an index in a report, or in a run again, uses the numbering of the
+ *       data provider. That is why the {@code null} row exists.
+ *   <li>{@code TestInvoker} drops it, when it reports a data-driven method as skipped.
+ *   <li>{@code FactoryMethod} drops it too, on purpose. So {@code @Factory(indices = ...)} counts
+ *       only the rows that stayed, not all the rows. {@code
+ *       test.dataprovider.IndicesTest.testIndicesFactory} tests this.
+ *   <li>{@code TestInvoker.retryFailed} neither counts nor drops it. It walks to the index of the
+ *       retry. When that row was left out, it keeps the values that the retry started with.
  * </ul>
  */
 class FilteredParameters implements Iterator<Object @Nullable []> {
@@ -32,6 +32,14 @@ class FilteredParameters implements Iterator<Object @Nullable []> {
   private final String dataProviderName;
   private final List<Integer> indices;
 
+  /**
+   * Creates the iterator.
+   *
+   * @param parameters the rows of the data provider.
+   * @param testMethod the test method that the rows are for.
+   * @param dataProviderName the name of the data provider, for the warning about an empty one.
+   * @param indices the places of the rows to keep, or an empty list to keep all of them.
+   */
   public FilteredParameters(
       Iterator<Object @Nullable []> parameters,
       ITestNGMethod testMethod,
@@ -66,7 +74,7 @@ class FilteredParameters implements Iterator<Object @Nullable []> {
       throw new TestNGException("Parameters must not be null");
     }
     if (!indices.isEmpty() && !indices.contains(index)) {
-      // Skip parameters
+      // Hide the row, but keep its place.
       next = null;
     }
     index++;

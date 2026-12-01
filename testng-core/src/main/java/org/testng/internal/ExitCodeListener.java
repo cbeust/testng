@@ -11,19 +11,49 @@ import org.testng.ITestResult;
 import org.testng.TestNGException;
 import org.testng.xml.XmlSuite;
 
+/**
+ * Works out the exit status of a run.
+ *
+ * <p>{@link org.testng.TestNG} uses this listener in these ways:
+ *
+ * <ul>
+ *   <li>As a test listener, it notes whether any test ran.
+ *   <li>As a reporter, it reads the results of each {@code <test>}, and sets the bits of the {@link
+ *       ExitCode}.
+ *   <li>As an execution listener, it can fail a run that has a skip and no failure. See {@link
+ *       #failIfAllTestsSkipped()}.
+ * </ul>
+ */
 public class ExitCodeListener implements ITestListener, IReporter, IExecutionListener {
   private volatile boolean hasTests = false;
   private final ExitCode status = new ExitCode();
   private boolean failIfAllTestsSkipped = false;
 
+  /**
+   * Makes {@link #onExecutionFinish()} throw a {@link TestNGException} when the exit status has
+   * only the skip bit. Then nothing failed, and at least one test or configuration method was
+   * skipped.
+   *
+   * <p>The run fails also when other tests passed, because a passed test sets no bit (GITHUB-3672).
+   */
   public void failIfAllTestsSkipped() {
     this.failIfAllTestsSkipped = true;
   }
 
+  /**
+   * Returns the exit status that this listener works out.
+   *
+   * @return the exit status.
+   */
   public ExitCode getStatus() {
     return status;
   }
 
+  /**
+   * Tells if no test started or ended in the run.
+   *
+   * @return {@code true} when the run has no test results.
+   */
   public boolean noTestsFound() {
     return !hasTests;
   }

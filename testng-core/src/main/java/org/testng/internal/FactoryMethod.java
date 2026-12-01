@@ -30,7 +30,10 @@ import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.invokers.ParameterHolder;
 import org.testng.xml.XmlTest;
 
-/** This class represents a method annotated with @Factory */
+/**
+ * A method or a constructor with {@code @Factory}. {@link #invoke()} calls it, and returns the test
+ * instances that it creates.
+ */
 public class FactoryMethod extends BaseTestMethod {
 
   private final @Nullable IFactoryAnnotation factoryAnnotation;
@@ -40,6 +43,11 @@ public class FactoryMethod extends BaseTestMethod {
   private final DataProviderHolder holder;
   private final boolean m_lazy;
 
+  /**
+   * Returns the message about a factory method that created no instance in a call.
+   *
+   * @return the message, or {@code null} when each call created at least one instance.
+   */
   public @Nullable String getFactoryCreationFailedMessage() {
     return m_factoryCreationFailedMessage;
   }
@@ -58,7 +66,7 @@ public class FactoryMethod extends BaseTestMethod {
         try {
           obj = m_objectFactory.newInstance(listener);
         } catch (TestNGException e) {
-          // TODO log
+          // TODO: log this failure.
         }
       }
 
@@ -73,9 +81,8 @@ public class FactoryMethod extends BaseTestMethod {
     }
   }
 
-  // This constructor is intentionally created with package visibility because we dont have any
-  // callers of this
-  // constructor outside of this package.
+  // The constructor is package-private on purpose, because nothing outside this package calls
+  // it.
   FactoryMethod(
       ConstructorOrMethod com,
       IObject.@Nullable IdentifiableObject identifiable,
@@ -136,13 +143,14 @@ public class FactoryMethod extends BaseTestMethod {
   }
 
   /**
-   * Resolves whether this factory should instantiate lazily, following the precedence hierarchy: an
-   * explicit {@code @Factory(lazy=...)} annotation value wins; failing that the suite level {@code
-   * lazy-factory} attribute; failing that the {@link IConfiguration} (runner) toggle; defaulting to
-   * eager. Lazy is only ever honored for constructor based factories.
+   * Tells if this factory creates its instances only when TestNG needs them.
+   *
+   * <p>A value of {@code @Factory(lazy = ...)} decides first. Without it, the {@code lazy-factory}
+   * attribute of the suite decides. Without that, the {@link IConfiguration} decides, and the
+   * default is to create the instances at once. Only a factory on a constructor can be lazy.
    */
   private boolean resolveLazy(ConstructorOrMethod com, IConfiguration configuration) {
-    // Method / IInstanceInfo factories always stay eager.
+    // A factory method always creates its instances at once.
     if (com.getConstructor() == null) {
       return false;
     }
@@ -170,7 +178,7 @@ public class FactoryMethod extends BaseTestMethod {
       Class<?> declaringClass,
       XmlTest xmlTest,
       IAnnotationFinder annotationFinder) {
-    // Find the groups of the factory => all groups of all test methods
+    // The groups of the factory are the groups of all its test methods.
     ITestMethodFinder testMethodFinder =
         new TestNGMethodFinder(objectFactory, new RunInfo(() -> xmlTest), annotationFinder);
     ITestNGMethod[] testMethods = testMethodFinder.getTestMethods(declaringClass, xmlTest);
@@ -181,6 +189,19 @@ public class FactoryMethod extends BaseTestMethod {
     return groups.toArray(new String[0]);
   }
 
+  /**
+   * Creates the test instances of the factory, from each row of its data provider. Without a data
+   * provider, there is one row.
+   *
+   * <p>{@code @Factory(indices = ...)} keeps only the instances at those places in the whole
+   * output. A factory method runs for each row. A constructor runs only for the rows at those
+   * places. A lazy factory does not run the constructor here. It returns placeholders that create
+   * their instance later.
+   *
+   * @return the instances, each with its factory data.
+   * @throws TestNGException when the factory or the object factory throws, or when reading a row of
+   *     the data provider throws.
+   */
   public IParameterInfo[] invoke() {
     List<IParameterInfo> result = new ArrayList<>();
 
@@ -231,8 +252,8 @@ public class FactoryMethod extends BaseTestMethod {
                     "The Factory method %s.%s() should have produced at-least one instance.",
                     com.getDeclaringClass().getName(), com.getName());
           }
-          // A single invocation can return several instances, so the slot within testInstances is
-          // what separates them; the invocation itself only supplies the offset they start at.
+          // One call can return several instances. The slot in testInstances tells them apart. The
+          // call gives only the place where they start.
           if (indices == null || indices.isEmpty()) {
             for (int slot = 0; slot < testInstances.length; slot++) {
               result.add(
@@ -254,15 +275,13 @@ public class FactoryMethod extends BaseTestMethod {
           position += testInstances.length;
         } else {
           if (indices == null || indices.isEmpty() || indices.contains(position)) {
-            // A constructor factory produces exactly one instance per invocation, so the slot is
-            // always 0 and the invocation index already is the instance's position.
+            // A constructor factory creates one instance in each call. So the slot is always 0,
+            // and the place of the call is also the place of the instance.
             if (m_lazy) {
-              // An Iterator<Object[]> is free to hand back the same array for every row (a reused
-              // buffer). Eager construction is unaffected because the constructor consumes the
-              // values
-              // right away, but a lazy instance retains this array until it instantiates later, so
-              // we
-              // snapshot the row to keep each instance bound to its own parameters.
+              // An Iterator<Object[]> can return the same array for every row. A constructor that
+              // runs at once reads the values at once, so it is not affected. A lazy instance keeps
+              // the array until it is created later. So copy the row, to keep each instance with
+              // its own parameters.
               Object[] rowParameters = parameters.clone();
               Constructor<?> constructor = com.requireConstructor();
               result.add(
@@ -293,8 +312,8 @@ public class FactoryMethod extends BaseTestMethod {
               + "() threw an exception",
           t);
     } finally {
-      // Release any resource backing a lazily-loaded data provider (for example a Stream) once the
-      // factory has consumed the rows it needs.
+      // Release the resource behind a data provider that loads its rows late, for example a
+      // Stream. The factory has read the rows that it needs.
       parameterHolder.close();
     }
 

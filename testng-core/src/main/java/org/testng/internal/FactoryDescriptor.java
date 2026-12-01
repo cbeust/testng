@@ -3,11 +3,12 @@ package org.testng.internal;
 import org.testng.IFactory;
 
 /**
- * The immutable {@link IFactory} handed to every instance a {@link FactoryMethod} produces.
+ * Describes a {@code @Factory} for each instance that a {@link FactoryMethod} creates. Nobody can
+ * change it.
  *
- * <p>A descriptor rather than the {@link FactoryMethod} itself: the latter is a mutable {@link
- * org.testng.ITestNGMethod} holding the test context and the data provider machinery, and every
- * produced instance keeps its factory for the whole run.
+ * <p>Each instance gets this small object, not the {@link FactoryMethod} itself. A {@link
+ * FactoryMethod} can change, and it holds the test context and the data provider objects. Each
+ * instance keeps its factory for the whole run, so it would keep all of that in memory too.
  */
 public final class FactoryDescriptor implements IFactory {
 

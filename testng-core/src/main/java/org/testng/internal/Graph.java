@@ -19,8 +19,11 @@ import org.testng.TestNGException;
 import org.testng.log4testng.Logger;
 
 /**
- * Simple graph class to implement topological sort (used to sort methods based on what groups they
- * depend on).
+ * A graph that sorts its nodes so that each node comes after its predecessors (a topological sort).
+ *
+ * <p>TestNG uses it to sort methods by the methods that they depend on. For a configuration method
+ * that is not a {@code @BeforeGroups} or {@code @AfterGroups} method, it also uses the groups that
+ * the method depends on.
  *
  * @author Cedric Beust, Aug 19, 2004
  */
@@ -29,21 +32,40 @@ public class Graph<T> {
   private @Nullable List<T> m_strictlySortedNodes = null;
   private final Comparator<Node<T>> comparator;
 
-  //  A map of nodes that are not the predecessors of any node
-  // (not needed for the algorithm but convenient to calculate
-  // the parallel/sequential lists in TestNG).
+  // The nodes that have no predecessor and are no predecessor. The sort does not need them, but
+  // they help TestNG to tell which methods can run in parallel. The map is built once, from the
+  // nodes that the graph holds at that time. A node added after that is never independent.
   private @Nullable Map<T, Node<T>> m_independentNodes = null;
 
+  /**
+   * Creates an empty graph.
+   *
+   * @param comparator the order of the nodes that the graph has no other rule for.
+   */
   public Graph(Comparator<Node<T>> comparator) {
     this.comparator = comparator;
   }
 
+  /**
+   * Adds a node with no predecessors. It replaces the node of an equal object, and that node loses
+   * its predecessors.
+   *
+   * @param tm the object of the node.
+   */
   public void addNode(T tm) {
     log(() -> "ADDING NODE " + tm + " " + tm.hashCode());
     m_nodes.put(tm, new Node<>(tm));
-    // Initially, all the nodes are put in the independent list as well
+    // This node is not added to the map of independent nodes. When that map is built later, it
+    // starts with every node. When it is built already, this node is never independent.
   }
 
+  /**
+   * Returns the direct predecessors of {@code node}.
+   *
+   * @param node the object of the node.
+   * @return the predecessors.
+   * @throws TestNGException when the graph has no such node.
+   */
   public Set<T> getPredecessors(T node) {
     Node<T> n = findNode(node);
     if (null == n) {
@@ -52,6 +74,16 @@ public class Graph<T> {
     return n.getPredecessors().keySet();
   }
 
+  /**
+   * Tells if {@code object} has no predecessor and is no predecessor.
+   *
+   * <p>The graph lists the independent nodes once, at the first call of this method, {@link
+   * #addPredecessor}, {@link #getIndependentNodes()} or {@link #topologicalSort()}. A node added
+   * after that is never independent.
+   *
+   * @param object the object of the node.
+   * @return {@code true} for an independent node.
+   */
   public boolean isIndependent(T object) {
     return initializeIndependentNodes().containsKey(object);
   }
@@ -60,13 +92,20 @@ public class Graph<T> {
     return m_nodes.get(object);
   }
 
+  /**
+   * Makes {@code predecessor} come before {@code tm}. Neither node is independent after that.
+   *
+   * @param tm the object of the node.
+   * @param predecessor the object that must come first.
+   * @throws TestNGException when the graph has no node for {@code tm}.
+   */
   public void addPredecessor(T tm, T predecessor) {
     Node<T> node = findNode(tm);
     if (null == node) {
       throw new TestNGException("Non-existing node: " + tm);
     } else {
       node.addPredecessor(predecessor);
-      // Remove these two nodes from the independent list
+      // Neither node is independent any more.
       Map<T, Node<T>> independentNodes = initializeIndependentNodes();
       independentNodes.remove(predecessor);
       independentNodes.remove(tm);
@@ -78,16 +117,30 @@ public class Graph<T> {
     return m_nodes.values();
   }
 
-  /** @return All the nodes that don't have any order with each other. */
+  /**
+   * Returns the nodes that have no predecessor and are no predecessor. See {@link
+   * #isIndependent(Object)} for the nodes that are left out.
+   */
   public Set<T> getIndependentNodes() {
     return initializeIndependentNodes().keySet();
   }
 
-  /** @return All the nodes that have an order with each other, sorted in one of the valid sorts. */
+  /**
+   * Returns the nodes that are not independent, in the order that {@link #topologicalSort()} found.
+   * Returns {@code null} before the sort.
+   */
   public @Nullable List<T> getStrictlySortedNodes() {
     return m_strictlySortedNodes;
   }
 
+  /**
+   * Sorts the nodes that are not independent, so that each node comes after its predecessors.
+   * {@link #getStrictlySortedNodes()} then returns the result.
+   *
+   * <p>Among the nodes that are free at a step, the comparator of the graph picks the first.
+   *
+   * @throws TestNGException when the nodes have a cyclic dependency. The message lists the cycle.
+   */
   public void topologicalSort() {
     log("================ SORTING");
     List<T> sorted = new ArrayList<>();
@@ -95,8 +148,8 @@ public class Graph<T> {
     initializeIndependentNodes();
 
     //
-    // Clone the list of nodes but only keep those that are
-    // not independent.
+    // Copy the nodes that are not independent, sorted with the comparator. The sort works on the
+    // copies, so it can remove predecessors without changing the graph.
     //
     List<Node<T>> nodes2 =
         getNodes()
@@ -107,22 +160,17 @@ public class Graph<T> {
             .collect(Collectors.toList());
 
     //
-    // Sort the nodes alphabetically to make sure that methods of the same class
-    // get run close to each other as much as possible
-    //
-
-    //
     // Sort
     //
     while (!nodes2.isEmpty()) {
 
       //
-      // Find all the nodes that don't have any predecessors, add
-      // them to the result and mark them for removal
+      // Take the first node that has no predecessors left. Add it to the result, and remove it
+      // from the predecessors of the other nodes.
       //
       Node<T> node = findNodeWithNoPredecessors(nodes2);
       if (null == node) {
-        // We found a cycle. Time to use the Tarjan's algorithm to get the cycle.
+        // Every node left has a predecessor, so there is a cycle. Find it with Tarjan's algorithm.
         List<T> cycle = new Tarjan<>(this, nodes2.get(0).getObject()).getCycle();
         StringBuilder sb = new StringBuilder();
         sb.append("The following methods have cyclic dependencies:\n");
@@ -164,8 +212,7 @@ public class Graph<T> {
   }
 
   /**
-   * Remove a node from a list of nodes and update the list of predecessors for all the remaining
-   * nodes.
+   * Removes {@code node} from {@code nodes}, and from the predecessors of the nodes that are left.
    */
   private void removeFromNodes(List<Node<T>> nodes, Node<T> node) {
     nodes.remove(node);
@@ -177,9 +224,9 @@ public class Graph<T> {
   }
 
   private static void log(Supplier<String> s) {
-    // Ask the supplier only when the message is going to be printed. Callers pass a lambda so the
-    // message is not built when tracing is off, and calling get() here defeated that: adding a
-    // node rendered the method's full signature every time, whatever the log level.
+    // Call the supplier only when the message prints. Callers pass a lambda, so that the message
+    // is not built when tracing is off. Calling get() before the check would build it anyway: each
+    // new node would render the full signature of its method, at every log level.
     Logger logger = Logger.getLogger(Graph.class);
     if (logger.isTraceEnabled()) {
       logger.trace("[Graph] " + s.get());
@@ -191,22 +238,23 @@ public class Graph<T> {
   }
 
   /**
-   * @param o - The predecessor
-   * @return A list of all the predecessors for o
+   * Returns all the predecessors of {@code o}, direct or not.
+   *
+   * @param o the object of the node.
+   * @return the predecessors, the farthest first. The list is empty when the graph has no node for
+   *     {@code o}.
    */
   public List<T> findPredecessors(T o) {
     // Locate the node
     Node<T> node = findNode(o);
     if (null == node) {
-      // This can happen if an interceptor returned new methods
+      // This can happen, for example when an interceptor returned a new method.
       return new ArrayList<>();
     }
 
-    // If we found the node, use breadth first search to find all
-    // all of the predecessors of o.  "result" is the growing list
-    // of all predecessors.  "visited" is the set of items we've
-    // already encountered.  "queue" is the queue of items whose
-    // predecessors we haven't yet explored.
+    // Find all the predecessors of o with a breadth-first search. "result" holds the predecessors
+    // found so far, "visited" the objects already seen, and "queue" the objects whose predecessors
+    // are still to read.
 
     Deque<T> result = new ArrayDeque<>();
     Set<T> visited = new HashSet<>();
@@ -238,13 +286,20 @@ public class Graph<T> {
     return result.toString();
   }
 
-  /////
-  // class Node
-  //
+  /**
+   * A node of the graph: an object and its direct predecessors.
+   *
+   * @param <T> the type of the object.
+   */
   public static class Node<T> {
     private final T m_object;
     private final Map<T, T> m_predecessors = new HashMap<>();
 
+    /**
+     * Creates a node with no predecessors.
+     *
+     * @param tm the object of the node.
+     */
     public Node(T tm) {
       m_object = tm;
     }
@@ -258,17 +313,29 @@ public class Graph<T> {
       return result;
     }
 
+    /**
+     * Returns the object of this node.
+     *
+     * @return the object.
+     */
     public T getObject() {
       return m_object;
     }
 
+    /**
+     * Returns the direct predecessors, each one mapped to itself.
+     *
+     * @return the live map, not a copy.
+     */
     public Map<T, T> getPredecessors() {
       return m_predecessors;
     }
 
     /**
-     * @param o The predecessor to remove
-     * @return true if this predecessor was found and removed
+     * Removes {@code o} from the predecessors of this node.
+     *
+     * @param o the predecessor to remove.
+     * @return {@code true} when this node had {@code o} as a predecessor.
      */
     public boolean removePredecessor(T o) {
       boolean result = false;
@@ -297,11 +364,21 @@ public class Graph<T> {
       return sb.toString();
     }
 
+    /**
+     * Adds a direct predecessor.
+     *
+     * @param tm the object that must come first.
+     */
     public void addPredecessor(T tm) {
       log("  ADDING PREDECESSOR FOR " + m_object + " ==> " + tm);
       m_predecessors.put(tm, tm);
     }
 
+    /**
+     * Tells if this node has a predecessor left.
+     *
+     * @return {@code true} when it has one.
+     */
     public boolean hasPredecessors() {
       return !m_predecessors.isEmpty();
     }
