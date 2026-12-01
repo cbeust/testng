@@ -19,6 +19,7 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.dependent.samples.issue3626.IgnoreMissingSample;
+import org.testng.dependent.samples.issue3626.InheritedUpstreamSample;
 import org.testng.dependent.samples.issue3626.MixedValuesSample;
 import org.testng.dependent.samples.issue3626.NestedUpstreamSample;
 import org.testng.dependent.samples.issue3626.OuterPatternSample;
@@ -60,6 +61,15 @@ public class IssueTest extends SimpleBaseTest {
         .containsExactly("Downstream.afterFailingUpstream");
     assertThat(run.started)
         .containsSubsequence("Upstream.passes", "Downstream.afterPassingUpstream");
+  }
+
+  @Test(description = "GITHUB-3626")
+  public void valueNamesTheClassThatDeclaresAMethodThatANestedClassInherits() {
+    Run run = new Run(XmlSuite.ParallelMode.NONE, InheritedUpstreamSample.class);
+    assertThat(run.results.getPassedTests()).isEmpty();
+    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.prepare");
+    assertThat(names(run.results.getSkippedTests()))
+        .containsExactly("InheritedUpstreamSample.afterFailingUpstream");
   }
 
   @Test(description = "GITHUB-3626")

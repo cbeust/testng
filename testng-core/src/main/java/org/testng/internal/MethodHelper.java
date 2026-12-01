@@ -669,16 +669,20 @@ public class MethodHelper {
   /**
    * Nested-class methods stay out of regex {@code dependsOnMethods} matching (GITHUB-141), but a
    * nested test class must still see its own siblings (GITHUB-3222), including methods inherited
-   * onto that nested class. A value that starts with the binary name of a nested class, such as
-   * {@code com.example.Outer$Inner.method}, names that class, so the value can match its methods
-   * (GITHUB-3626).
+   * onto that nested class. A value can also name a nested-class method from outside (GITHUB-3626).
+   * The value then starts with the class part of the name that {@code matchMethod} compares it
+   * with: the binary name of the nested class, such as {@code com.example.Outer$Inner.method}, or
+   * the class that declares an inherited method.
    */
   private static boolean canBeNamedBy(
       String dependency, ITestNGMethod candidate, ITestNGMethod dependant) {
     Class<?> candidateClass = effectiveTestClass(candidate);
-    return Objects.isNull(candidateClass.getEnclosingClass())
-        || candidateClass.equals(effectiveTestClass(dependant))
-        || dependency.startsWith(candidateClass.getName() + ".");
+    if (Objects.isNull(candidateClass.getEnclosingClass())
+        || candidateClass.equals(effectiveTestClass(dependant))) {
+      return true;
+    }
+    String canonicalName = calculateMethodCanonicalName(candidate);
+    return dependency.startsWith(canonicalName.substring(0, canonicalName.lastIndexOf('.') + 1));
   }
 
   private static Class<?> effectiveTestClass(ITestNGMethod method) {
