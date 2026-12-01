@@ -431,6 +431,18 @@ org.testng.dependent.issue3201.IssueTest#everyFactoryInstanceRunsItsDependentMet
 org.testng.dependent.issue3201.IssueTest#patternDependencyOnAnotherClassIsKeptNextToASameInstanceDependency	PASS 1
 org.testng.dependent.issue3564.IssueTest#aMethodInSeveralMatchingGroupsIsReturnedOnce	PASS 1
 org.testng.dependent.issue3564.IssueTest#aMethodOfTheGroupIsReturnedOnce	PASS 1
+org.testng.dependent.issue3626.IssueTest#alwaysRunRunsAfterAFailingMethodOfANestedClass	PASS 2
+org.testng.dependent.issue3626.IssueTest#eachValueMatchesOnlyTheNestedClassThatItNames	PASS 1
+org.testng.dependent.issue3626.IssueTest#ignoreMissingDependenciesKeepsAValueThatNamesANestedClass	PASS 1
+org.testng.dependent.issue3626.IssueTest#ignoreMissingDependenciesLeavesOutAValueThatMatchesNoMethod	PASS 1
+org.testng.dependent.issue3626.IssueTest#nestedClassDependsOnAMethodOfASiblingNestedClass	PASS 2
+org.testng.dependent.issue3626.IssueTest#outerClassDependsOnAMethodOfItsNestedClass	PASS 2
+org.testng.dependent.issue3626.IssueTest#patternForTheOuterClassDoesNotMatchMethodsOfItsNestedClass	PASS 1
+org.testng.dependent.issue3626.IssueTest#unqualifiedValueLeavesOutANestedClassThatInheritsTheMethod	PASS 1
+org.testng.dependent.issue3626.IssueTest#unqualifiedValueNamesTheCopyInheritedFromANestedClass	PASS 1
+org.testng.dependent.issue3626.IssueTest#valueForANestedSuperclassNamesTheOverrideOnTheSubclass	PASS 1
+org.testng.dependent.issue3626.IssueTest#valueForATopLevelClassLeavesOutANestedSubclass	PASS 1
+org.testng.dependent.issue3626.IssueTest#valueNamesANestedClassThatInheritsTheMethod	PASS 2
 org.testng.dependent.xml.GroupDependencyTest#verifyGroupMulti	PASS 6
 org.testng.dependent.xml.GroupDependencyTest#verifyGroupSingle	PASS 6
 org.testng.factory.DisabledFactoryTest#disabledFactoryShouldNotRun	PASS 1
@@ -491,6 +503,7 @@ org.testng.factory.issue3111.FactoryInstanceTest#theDeprecatedIndexKeepsMeaningT
 org.testng.factory.issue3111.FactoryInstanceTest#theFactoryIsDescribedWithoutLeakingItsImplementation	PASS 1
 org.testng.factory.issue326.IssueTest#testToCheckParallelExecutionOfInstancesWithOneThreadPerInstance	PASS 1
 org.testng.factory.issue3576.IssueTest#pooledInvocationsKeepTheirFactoryParameters	PASS 2
+org.testng.factory.issue3650.IssueTest#eachEqualInstanceRunsItsOwnClassConfiguration	PASS 8
 org.testng.factory.issue553.IssueTest#testMethod	PASS 1
 org.testng.factory.lazy.LazyFactoryConfigMethodTest#beforeSuiteOnLazyFactory	PASS 1
 org.testng.factory.lazy.LazyFactoryConfigMethodTest#beforeTestOnLazyFactory	PASS 1
