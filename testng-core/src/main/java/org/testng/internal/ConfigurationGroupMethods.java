@@ -17,14 +17,16 @@ import org.testng.collections.CollectionUtils;
 import org.testng.log4testng.Logger;
 
 /**
- * This class wraps access to beforeGroups and afterGroups methods, since they are passed around the
- * various invokers and potentially modified in different threads.
+ * Keeps the {@code @BeforeGroups} and {@code @AfterGroups} methods of a {@code <test>}, and decides
+ * when each one runs.
+ *
+ * <p>The invokers share one object across threads, so this class guards its state with locks.
  *
  * @since 5.3 (Mar 2, 2006)
  */
 public class ConfigurationGroupMethods {
 
-  /** The list of beforeGroups methods keyed by the name of the group */
+  /** The {@code @BeforeGroups} methods, by group name. */
   private final Map<String, List<ITestNGMethod>> m_beforeGroupsMethods;
 
   private final AutoCloseableLock beforeGroups = new AutoCloseableLock();
@@ -35,15 +37,22 @@ public class ConfigurationGroupMethods {
   private final Set<String> afterGroupsThatHaveAlreadyRun =
       Collections.newSetFromMap(new ConcurrentHashMap<>());
 
-  /** The list of afterGroups methods keyed by the name of the group */
+  /** The {@code @AfterGroups} methods, by group name. */
   private final Map<String, List<ITestNGMethod>> m_afterGroupsMethods;
 
-  /** The list of all test methods */
+  /** The test methods that run. */
   private final ITestNGMethod[] m_allMethods;
 
-  /** A map that returns the last method belonging to the given group */
+  /** For each group, the test methods of the group that still have to finish. */
   private volatile @Nullable Map<String, List<ITestNGMethod>> m_afterGroupsMap = null;
 
+  /**
+   * Creates the object for one run of a {@code <test>}.
+   *
+   * @param container the test methods that run.
+   * @param beforeGroupsMethods the {@code @BeforeGroups} methods, by group name.
+   * @param afterGroupsMethods the {@code @AfterGroups} methods, by group name.
+   */
   public ConfigurationGroupMethods(
       IContainer<ITestNGMethod> container,
       Map<String, List<ITestNGMethod>> beforeGroupsMethods,
@@ -53,14 +62,34 @@ public class ConfigurationGroupMethods {
     m_afterGroupsMethods = new ConcurrentHashMap<>(afterGroupsMethods);
   }
 
+  /**
+   * Returns the {@code @BeforeGroups} methods that have not run yet, by group name.
+   *
+   * @return the live map, not a copy.
+   */
   public Map<String, List<ITestNGMethod>> getBeforeGroupsMethods() {
     return m_beforeGroupsMethods;
   }
 
+  /**
+   * Returns the {@code @AfterGroups} methods that have not run yet, by group name.
+   *
+   * @return the live map, not a copy.
+   */
   public Map<String, List<ITestNGMethod>> getAfterGroupsMethods() {
     return m_afterGroupsMethods;
   }
 
+  /**
+   * Returns the {@code @BeforeGroups} methods to run for {@code groups}.
+   *
+   * <p>Only the first caller for a group gets its methods. A later caller for the same group waits
+   * until {@link #removeBeforeGroups} marks the group as done, and then gets nothing for it. So the
+   * methods run once, before the first test method of the group.
+   *
+   * @param groups the groups of the test method that is about to run.
+   * @return the methods to run now, maybe none.
+   */
   public List<ITestNGMethod> getBeforeGroupMethodsForGroup(String[] groups) {
     if (groups.length == 0) {
       return Collections.emptyList();
@@ -74,6 +103,18 @@ public class ConfigurationGroupMethods {
     }
   }
 
+  /**
+   * Returns the {@code @AfterGroups} methods to run after {@code testMethod}.
+   *
+   * <p>A group gets its methods only when {@code testMethod} is the last of the group to finish,
+   * and only once. An {@code @AfterGroups} method of several groups also waits for the other
+   * groups. It runs when each of its groups is a group of {@code testMethod}, or has no method
+   * left.
+   *
+   * @param testMethod the test method that finished.
+   * @return the methods to run now, maybe none. The list is empty while {@code testMethod} has more
+   *     invocations to run.
+   */
   public List<ITestNGMethod> getAfterGroupMethods(ITestNGMethod testMethod) {
     if (testMethod.hasMoreInvocation() || testMethod.getGroups().length == 0) {
       return Collections.emptyList();
@@ -104,6 +145,12 @@ public class ConfigurationGroupMethods {
                     || !CollectionUtils.hasElements(afterGroupsMap().get(t)));
   }
 
+  /**
+   * Marks the {@code @BeforeGroups} methods of {@code groups} as done. The callers that wait for
+   * these groups in {@link #getBeforeGroupMethodsForGroup} then go on.
+   *
+   * @param groups the groups whose methods ran.
+   */
   public void removeBeforeGroups(String[] groups) {
     for (String group : groups) {
       m_beforeGroupsMethods.remove(group);
@@ -114,6 +161,11 @@ public class ConfigurationGroupMethods {
     }
   }
 
+  /**
+   * Removes the {@code @AfterGroups} methods of {@code groups}, so that they do not run again.
+   *
+   * @param groups the groups whose methods ran.
+   */
   public void removeAfterGroups(Collection<String> groups) {
     for (String group : groups) {
       m_afterGroupsMethods.remove(group);
@@ -121,10 +173,12 @@ public class ConfigurationGroupMethods {
   }
 
   /**
-   * @param group The group name
-   * @param method The test method
-   * @return true if the passed method is the last to run for the group. This method is used to
-   *     figure out when is the right time to invoke afterGroups methods.
+   * Removes {@code method} from the methods of {@code group} that still have to finish. Then tells
+   * if no method of the group is left, which is when the {@code @AfterGroups} methods can run.
+   *
+   * @param group the group name.
+   * @param method the test method that finished.
+   * @return {@code true} when {@code method} was the last method of the group.
    */
   private boolean isLastMethodForGroup(String group, ITestNGMethod method) {
     List<ITestNGMethod> methodsInGroup = afterGroupsMap().get(group);
@@ -135,11 +189,15 @@ public class ConfigurationGroupMethods {
 
     methodsInGroup.remove(method);
 
-    // Note:  == is not good enough here as we may work with ITestNGMethod clones
+    // List.remove() compares with equals(), not ==. That matters, because method can be a copy of
+    // the object in the list.
     return methodsInGroup.isEmpty();
   }
 
-  /** The group-to-methods map, built on first use. Callers hold {@code afterGroups}. */
+  /**
+   * Returns, for each group, the test methods that still have to finish. Builds the map on first
+   * use. The caller holds the {@code afterGroups} lock.
+   */
   private Map<String, List<ITestNGMethod>> afterGroupsMap() {
     Map<String, List<ITestNGMethod>> cached = m_afterGroupsMap;
     if (cached == null) {

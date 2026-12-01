@@ -7,11 +7,21 @@ import org.testng.IDataProviderMethod;
 import org.testng.IRetryDataProvider;
 import org.testng.annotations.IDataProviderAnnotation;
 
-/** Represents an @{@link org.testng.annotations.DataProvider} annotated method. */
+/**
+ * Describes a method with {@link org.testng.annotations.DataProvider @DataProvider}, and the object
+ * that TestNG calls it on.
+ */
 class DataProviderMethod implements IDataProviderMethod {
 
+  /** The object that TestNG calls the method on, or {@code null} when there is none. */
   protected @Nullable Object instance;
+
+  /**
+   * The data provider method, or {@code null} after TestNG released the method of a dynamic data
+   * provider.
+   */
   protected @Nullable Method method;
+
   private final IDataProviderAnnotation annotation;
 
   DataProviderMethod(@Nullable Object instance, Method method, IDataProviderAnnotation annotation) {
