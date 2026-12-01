@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.fail;
 
 import org.testng.annotations.Test;
 
-/** With {@code ignoreMissingDependencies}, a value that matches no method is left out. */
+/**
+ * With {@code ignoreMissingDependencies}, a value that matches no method is left out. This value
+ * matches the method of the nested class, so it stays.
+ */
 public class IgnoreMissingSample {
 
   @Test(

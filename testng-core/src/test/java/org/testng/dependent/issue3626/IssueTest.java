@@ -18,12 +18,20 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.testng.dependent.samples.issue3626.AlwaysRunSample;
 import org.testng.dependent.samples.issue3626.IgnoreMissingSample;
 import org.testng.dependent.samples.issue3626.InheritedUpstreamSample;
+import org.testng.dependent.samples.issue3626.LocalValueSample;
+import org.testng.dependent.samples.issue3626.MissingUpstreamSample;
 import org.testng.dependent.samples.issue3626.MixedValuesSample;
+import org.testng.dependent.samples.issue3626.NestedBaseInheritingSample;
+import org.testng.dependent.samples.issue3626.NestedBaseOwner;
+import org.testng.dependent.samples.issue3626.NestedBaseSubclassSample;
 import org.testng.dependent.samples.issue3626.NestedUpstreamSample;
 import org.testng.dependent.samples.issue3626.OuterPatternSample;
 import org.testng.dependent.samples.issue3626.SiblingUpstreamSample;
+import org.testng.dependent.samples.issue3626.TopLevelUpstream;
+import org.testng.dependent.samples.issue3626.TopLevelValueSample;
 import org.testng.internal.MethodHelper;
 import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
@@ -41,35 +49,29 @@ public class IssueTest extends SimpleBaseTest {
 
   @Test(description = "GITHUB-3626", dataProvider = "parallelModes")
   public void outerClassDependsOnAMethodOfItsNestedClass(XmlSuite.ParallelMode parallel) {
-    Run run = new Run(parallel, NestedUpstreamSample.class);
-    assertThat(names(run.results.getPassedTests()))
-        .containsExactlyInAnyOrder("Upstream.passes", "NestedUpstreamSample.afterPassingUpstream");
-    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.fails");
-    assertThat(names(run.results.getSkippedTests()))
-        .containsExactly("NestedUpstreamSample.afterFailingUpstream");
-    assertThat(run.started)
-        .containsSubsequence("Upstream.passes", "NestedUpstreamSample.afterPassingUpstream");
+    assertWaitsForUpstream(new Run(parallel, NestedUpstreamSample.class), "NestedUpstreamSample");
   }
 
   @Test(description = "GITHUB-3626", dataProvider = "parallelModes")
   public void nestedClassDependsOnAMethodOfASiblingNestedClass(XmlSuite.ParallelMode parallel) {
-    Run run = new Run(parallel, SiblingUpstreamSample.class);
-    assertThat(names(run.results.getPassedTests()))
-        .containsExactlyInAnyOrder("Upstream.passes", "Downstream.afterPassingUpstream");
-    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.fails");
-    assertThat(names(run.results.getSkippedTests()))
-        .containsExactly("Downstream.afterFailingUpstream");
-    assertThat(run.started)
-        .containsSubsequence("Upstream.passes", "Downstream.afterPassingUpstream");
+    assertWaitsForUpstream(new Run(parallel, SiblingUpstreamSample.class), "Downstream");
   }
 
-  @Test(description = "GITHUB-3626")
-  public void valueNamesTheClassThatDeclaresAMethodThatANestedClassInherits() {
-    Run run = new Run(XmlSuite.ParallelMode.NONE, InheritedUpstreamSample.class);
-    assertThat(run.results.getPassedTests()).isEmpty();
-    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.prepare");
-    assertThat(names(run.results.getSkippedTests()))
-        .containsExactly("InheritedUpstreamSample.afterFailingUpstream");
+  @Test(description = "GITHUB-3626", dataProvider = "parallelModes")
+  public void valueNamesANestedClassThatInheritsTheMethod(XmlSuite.ParallelMode parallel) {
+    assertWaitsForUpstream(
+        new Run(parallel, InheritedUpstreamSample.class), "InheritedUpstreamSample");
+  }
+
+  @Test(description = "GITHUB-3626", dataProvider = "parallelModes")
+  public void alwaysRunRunsAfterAFailingMethodOfANestedClass(XmlSuite.ParallelMode parallel) {
+    Run run = new Run(parallel, AlwaysRunSample.class);
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactly("AlwaysRunSample.afterFailingUpstream");
+    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.fails");
+    assertThat(run.results.getSkippedTests()).isEmpty();
+    assertThat(run.events)
+        .containsSubsequence("end Upstream.fails", "start AlwaysRunSample.afterFailingUpstream");
   }
 
   @Test(description = "GITHUB-3626")
@@ -79,6 +81,16 @@ public class IssueTest extends SimpleBaseTest {
     assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.fails");
     assertThat(names(run.results.getSkippedTests()))
         .containsExactly("IgnoreMissingSample.afterFailingUpstream");
+  }
+
+  @Test(description = "GITHUB-3626")
+  public void ignoreMissingDependenciesLeavesOutAValueThatMatchesNoMethod() {
+    Run run = new Run(XmlSuite.ParallelMode.NONE, MissingUpstreamSample.class);
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactlyInAnyOrder(
+            "MissingUpstreamSample.afterMissingMethod", "MissingUpstreamSample.afterMissingClass");
+    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.fails");
+    assertThat(run.results.getSkippedTests()).isEmpty();
   }
 
   @Test(description = "GITHUB-3626")
@@ -93,15 +105,7 @@ public class IssueTest extends SimpleBaseTest {
   @Test(description = "GITHUB-3626")
   public void eachValueMatchesOnlyTheNestedClassThatItNames() {
     Run run = new Run(XmlSuite.ParallelMode.NONE, MixedValuesSample.class);
-    ITestNGMethod dependant =
-        run.allMethods.stream()
-            .filter(m -> m.getMethodName().equals("run"))
-            .findFirst()
-            .orElseThrow(AssertionError::new);
-    ITestNGMethod[] upstream =
-        MethodHelper.findDependedUponMethods(
-            dependant, run.allMethods.toArray(new ITestNGMethod[0]));
-    assertThat(Arrays.stream(upstream).map(IssueTest::name))
+    assertThat(run.dependenciesOf("run"))
         .containsExactlyInAnyOrder("Nested.first", "MixedValuesSample.test_C1000001");
     assertThat(names(run.results.getPassedTests()))
         .containsExactlyInAnyOrder(
@@ -111,11 +115,80 @@ public class IssueTest extends SimpleBaseTest {
             "Nested.test_C2000002");
   }
 
-  /** Runs the classes and records the results and the start order of the test methods. */
+  @Test(description = "GITHUB-3626")
+  public void valueForATopLevelClassLeavesOutANestedSubclass() {
+    Run run =
+        new Run(XmlSuite.ParallelMode.NONE, TopLevelValueSample.class, TopLevelUpstream.class);
+    assertThat(run.dependenciesOf("afterTopLevelUpstream"))
+        .containsExactly("TopLevelUpstream.prepare");
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactlyInAnyOrder(
+            "TopLevelUpstream.prepare", "TopLevelValueSample.afterTopLevelUpstream");
+    assertThat(names(run.results.getFailedTests())).containsExactly("FailingSubclass.prepare");
+    assertThat(run.results.getSkippedTests()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-3626")
+  public void unqualifiedValueLeavesOutANestedClassThatInheritsTheMethod() {
+    Run run = new Run(XmlSuite.ParallelMode.NONE, LocalValueSample.class);
+    assertThat(run.dependenciesOf("afterOwnPrepare")).containsExactly("LocalValueSample.prepare");
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactlyInAnyOrder("LocalValueSample.prepare", "LocalValueSample.afterOwnPrepare");
+    assertThat(names(run.results.getFailedTests())).containsExactly("FailingSubclass.prepare");
+    assertThat(run.results.getSkippedTests()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-3626")
+  public void unqualifiedValueNamesTheCopyInheritedFromANestedClass() {
+    Run run =
+        new Run(
+            XmlSuite.ParallelMode.NONE, NestedBaseInheritingSample.class, NestedBaseOwner.class);
+    assertThat(run.dependenciesOf("afterPrepare"))
+        .containsExactly("NestedBaseInheritingSample.prepare");
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactlyInAnyOrder(
+            "NestedBaseInheritingSample.prepare", "NestedBaseInheritingSample.afterPrepare");
+    assertThat(names(run.results.getFailedTests())).containsExactly("Base.prepare");
+    assertThat(run.results.getSkippedTests()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-3626")
+  public void valueForANestedSuperclassNamesTheOverrideOnTheSubclass() {
+    Run run =
+        new Run(XmlSuite.ParallelMode.NONE, NestedBaseSubclassSample.class, NestedBaseOwner.class);
+    assertThat(run.dependenciesOf("afterPrepare"))
+        .containsExactly("NestedBaseSubclassSample.prepare");
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactlyInAnyOrder(
+            "NestedBaseSubclassSample.prepare", "NestedBaseSubclassSample.afterPrepare");
+    assertThat(names(run.results.getFailedTests())).containsExactly("Base.prepare");
+    assertThat(run.results.getSkippedTests()).isEmpty();
+  }
+
+  /**
+   * The test method that depends on {@code Upstream.passes} runs after that method ends, and the
+   * one that depends on {@code Upstream.fails} is skipped.
+   */
+  private static void assertWaitsForUpstream(Run run, String downstreamClass) {
+    String afterPassingUpstream = downstreamClass + ".afterPassingUpstream";
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactlyInAnyOrder("Upstream.passes", afterPassingUpstream);
+    assertThat(names(run.results.getFailedTests())).containsExactly("Upstream.fails");
+    assertThat(names(run.results.getSkippedTests()))
+        .containsExactly(downstreamClass + ".afterFailingUpstream");
+    assertThat(run.events)
+        .containsSubsequence("end Upstream.passes", "start " + afterPassingUpstream);
+  }
+
+  /**
+   * Runs the classes, and records the results and when each test method starts and ends. A test
+   * method ends 50 ms after its body returns. A test method that did not wait for it would start in
+   * that time, before the end.
+   */
   private static final class Run implements IInvokedMethodListener, ITestListener {
 
     private final TestListenerAdapter results = new TestListenerAdapter();
-    private final List<String> started = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> events = Collections.synchronizedList(new ArrayList<>());
     private final List<ITestNGMethod> allMethods = new ArrayList<>();
 
     private Run(XmlSuite.ParallelMode parallel, Class<?>... classes) {
@@ -135,8 +208,35 @@ public class IssueTest extends SimpleBaseTest {
     @Override
     public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
       if (method.isTestMethod()) {
-        started.add(name(testResult));
+        events.add("start " + name(testResult));
       }
+    }
+
+    @Override
+    public void afterInvocation(IInvokedMethod method, ITestResult testResult) {
+      if (method.isTestMethod()) {
+        try {
+          Thread.sleep(50);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        events.add("end " + name(testResult));
+      }
+    }
+
+    /** The methods that decide whether the test method runs or is skipped. */
+    private List<String> dependenciesOf(String methodName) {
+      ITestNGMethod[] upstream =
+          MethodHelper.findDependedUponMethods(
+              method(methodName), allMethods.toArray(new ITestNGMethod[0]));
+      return Arrays.stream(upstream).map(IssueTest::name).collect(Collectors.toList());
+    }
+
+    private ITestNGMethod method(String methodName) {
+      return allMethods.stream()
+          .filter(m -> m.getMethodName().equals(methodName))
+          .findFirst()
+          .orElseThrow(AssertionError::new);
     }
   }
 

@@ -43,9 +43,10 @@ public @interface Test {
    *
    * <p>If some of these methods have been overloaded, all the overloaded versions will be run.
    *
-   * <p>A value names a method of a static nested class with the binary name of that class, for
-   * example {@code com.example.Outer$Inner.method}. {@link Class#getName()} returns that name. For
-   * a method that a test class inherits, the value names the class that declares the method.
+   * <p>From another class, a value names a method of a static nested class with the binary name of
+   * that class, for example {@code com.example.Outer$Inner.method}, also when the nested class
+   * inherits the method. {@link Class#getName()} returns that name. In a subclass of the nested
+   * class, such a value names the method of the subclass.
    *
    * @return the value
    */
