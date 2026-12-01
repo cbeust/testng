@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -153,16 +154,14 @@ public class MethodHelper {
   private static ITestNGMethod[] findDependedUponMethods(
       ITestNGMethod m, ITestNGMethod[] incoming, String[] dependencies) {
     ITestNGMethod[] methods =
-        Arrays.stream(incoming)
-            .filter(each -> !each.equals(m))
-            .filter(each -> isTopLevelOrSameTestClass(each, m))
-            .toArray(ITestNGMethod[]::new);
+        Arrays.stream(incoming).filter(each -> !each.equals(m)).toArray(ITestNGMethod[]::new);
     String canonicalMethodName = calculateMethodCanonicalName(m);
     Pair<String, Predicate<ITestNGMethod>> filterPair = filterToUse(m);
     String annotationType = filterPair.first();
     Predicate<ITestNGMethod> predicate = filterPair.second();
 
-    if (isConfigurationMethod(m)) {
+    boolean isConfiguration = isConfigurationMethod(m);
+    if (isConfiguration) {
       methods =
           Arrays.stream(incoming)
               .filter(tm -> !tm.equals(m)) // exclude the current config method from the list
@@ -184,9 +183,19 @@ public class MethodHelper {
       boolean foundAtLeastAMethod = false;
 
       if (null != fullyQualifiedRegexp) {
+        ITestNGMethod[] candidates =
+            isConfiguration
+                ? methods
+                : Arrays.stream(methods)
+                    .filter(each -> canBeNamedBy(fullyQualifiedRegexp, each, m))
+                    .toArray(ITestNGMethod[]::new);
+        Function<ITestNGMethod, String> nameOf =
+            isConfiguration
+                ? MethodHelper::calculateMethodCanonicalName
+                : each -> nameToMatch(each, m);
         // Escapes $ in regexps as it is not meant for end - line matching, but inner class matches.
         regexp = fullyQualifiedRegexp.replace("$", "\\$");
-        MatchResults results = matchMethod(methods, regexp);
+        MatchResults results = matchMethod(candidates, regexp, nameOf);
         foundAtLeastAMethod = results.foundAtLeastAMethod;
         vResult.addAll(results.matchedMethods);
         if (!foundAtLeastAMethod) {
@@ -199,7 +208,7 @@ public class MethodHelper {
                 (m.getTestClass() != null ? m.getTestClass().getRealClass() : m.getRealClass())
                     .getName();
             newMethodName = clazzName + regexp.substring(lastIndex);
-            results = matchMethod(methods, newMethodName);
+            results = matchMethod(candidates, newMethodName, nameOf);
             foundAtLeastAMethod = results.foundAtLeastAMethod;
             vResult.addAll(results.matchedMethods);
           }
@@ -665,13 +674,38 @@ public class MethodHelper {
   /**
    * Nested-class methods stay out of regex {@code dependsOnMethods} matching (GITHUB-141), but a
    * nested test class must still see its own siblings (GITHUB-3222), including methods inherited
-   * onto that nested class.
+   * onto that nested class. From another class, a value names a method of a nested test class with
+   * the binary name of that class, such as {@code com.example.Outer$Inner.method} (GITHUB-3626).
+   * When the class of the dependant extends the nested class, the nested class stays out, and the
+   * value names the method of the class of the dependant. {@code BaseTestMethod} qualifies an
+   * unqualified value with the class that declares the method, which can be that nested class.
    */
-  private static boolean isTopLevelOrSameTestClass(
-      ITestNGMethod candidate, ITestNGMethod dependant) {
+  private static boolean canBeNamedBy(
+      String dependency, ITestNGMethod candidate, ITestNGMethod dependant) {
+    if (!isOfAnotherNestedClass(candidate, dependant)) {
+      return true;
+    }
     Class<?> candidateClass = effectiveTestClass(candidate);
-    return Objects.isNull(candidateClass.getEnclosingClass())
-        || candidateClass.equals(effectiveTestClass(dependant));
+    return !candidateClass.isAssignableFrom(effectiveTestClass(dependant))
+        && dependency.startsWith(candidateClass.getName() + ".");
+  }
+
+  /**
+   * Returns the name that {@code matchMethod} compares a {@code dependsOnMethods} value with. A
+   * method of another nested test class goes by the binary name of that class, also when the class
+   * inherits the method. Any other method goes by its canonical name, which names the class that
+   * declares it.
+   */
+  private static String nameToMatch(ITestNGMethod candidate, ITestNGMethod dependant) {
+    return isOfAnotherNestedClass(candidate, dependant)
+        ? effectiveTestClass(candidate).getName() + "." + candidate.getMethodName()
+        : calculateMethodCanonicalName(candidate);
+  }
+
+  private static boolean isOfAnotherNestedClass(ITestNGMethod candidate, ITestNGMethod dependant) {
+    Class<?> candidateClass = effectiveTestClass(candidate);
+    return Objects.nonNull(candidateClass.getEnclosingClass())
+        && !candidateClass.equals(effectiveTestClass(dependant));
   }
 
   private static Class<?> effectiveTestClass(ITestNGMethod method) {
@@ -713,14 +747,15 @@ public class MethodHelper {
     return tm.getTimeOut() > 0 ? tm.getTimeOut() : tm.getInvocationTimeOut();
   }
 
-  private static MatchResults matchMethod(ITestNGMethod[] methods, String regexp) {
+  private static MatchResults matchMethod(
+      ITestNGMethod[] methods, String regexp, Function<ITestNGMethod, String> nameOf) {
     MatchResults results = new MatchResults();
     boolean usePackage = regexp.indexOf('.') != -1;
     Pattern pattern = Pattern.compile(regexp);
     for (ITestNGMethod method : methods) {
       ConstructorOrMethod thisMethod = method.getConstructorOrMethod();
       String thisMethodName = thisMethod.getName();
-      String methodName = usePackage ? calculateMethodCanonicalName(method) : thisMethodName;
+      String methodName = usePackage ? nameOf.apply(method) : thisMethodName;
       Pair<String, String> cacheKey = Pair.create(regexp, methodName);
       boolean match =
           MATCH_CACHE.computeIfAbsent(cacheKey, key -> pattern.matcher(methodName).matches());
