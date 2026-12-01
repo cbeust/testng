@@ -30,6 +30,32 @@ public class ConstructorOrMethod {
     this.member = RuntimeBehavior.internReflectiveMembers() ? ExecutableCache.DEFAULT.intern(e) : e;
   }
 
+  /**
+   * Kept for binary compatibility: code compiled against TestNG 7.12.0 and earlier calls this
+   * constructor, not {@link #ConstructorOrMethod(Executable)}.
+   *
+   * <p>TestNG usually breaks a member of an internal package and records the break in {@code
+   * CHANGES.txt}. This class is an exception, because {@link
+   * org.testng.ITestNGMethod#getConstructorOrMethod()} gives it to users, and an implementation of
+   * {@code ITestNGMethod} outside TestNG can build it.
+   *
+   * @param method the method to wrap
+   */
+  public ConstructorOrMethod(Method method) {
+    this((Executable) method);
+  }
+
+  /**
+   * Kept for binary compatibility: code compiled against TestNG 7.12.0 and earlier calls this
+   * constructor, not {@link #ConstructorOrMethod(Executable)}. It is an exception to the policy on
+   * internal packages, for the reason given on {@link #ConstructorOrMethod(Method)}.
+   *
+   * @param constructor the constructor to wrap
+   */
+  public ConstructorOrMethod(Constructor<?> constructor) {
+    this((Executable) constructor);
+  }
+
   public Class<?> getDeclaringClass() {
     return member.getDeclaringClass();
   }

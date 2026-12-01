@@ -1,5 +1,5 @@
-[![Maven Central](https://img.shields.io/maven-central/v/org.testng/testng.svg)](https://maven-badges.herokuapp.com/maven-central/org.testng/testng)
-[![License](https://img.shields.io/github/license/cbeust/testng.svg)](https://www.apache.org/licenses/LICENSE-2.0.html)
+[![Maven Central](https://img.shields.io/maven-central/v/org.testng/testng.svg)](https://central.sonatype.com/artifact/org.testng/testng)
+[![License](https://img.shields.io/github/license/testng-team/testng.svg)](https://www.apache.org/licenses/LICENSE-2.0.html)
 
 Documentation available at [TestNG's main web site](https://testng.org). Visit [TestNG Documentation's GitHub Repo](https://github.com/testng-team/testng-team.github.io) to contribute to it.
 
@@ -36,10 +36,10 @@ Before posting the issue, try to reproduce the issue in [a shell window](https:/
 
 If the problem does not exist with the shell, first check if the issue exists on the bugtracker of the runner, and open an issue there first:
 
-* Eclipse	:[Issues Page](https://github.com/cbeust/testng-eclipse/issues)
-* IntelliJ:[Issues Page](https://youtrack.jetbrains.com/issues?q=Subsystem:%20%7BJava.%20Tests.%20TestNG%7D)
-* Maven	:[Issues Page](https://issues.apache.org/jira/browse/SUREFIRE)
-* Gradle	:[Issues Page](https://issues.gradle.org/projects/GRADLE)
+* Eclipse: [Issues Page](https://github.com/testng-team/testng-eclipse/issues)
+* IntelliJ: [Issues Page](https://youtrack.jetbrains.com/issues?q=Subsystem:%20%7BJava.%20Tests.%20TestNG%7D)
+* Maven: [Issues Page](https://github.com/apache/maven-surefire/issues)
+* Gradle: [Issues Page](https://github.com/gradle/gradle/issues)
 
 ### Which version are you using?
 Always make sure your issue is happening on the latest TestNG version. Bug reports occurring on older versions will not be looked at quickly.

@@ -3,6 +3,8 @@ package org.testng.test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -13,12 +15,16 @@ import org.testng.annotations.ITestOrConfiguration;
 import org.testng.annotations.Lazy;
 import org.testng.annotations.Test;
 import org.testng.compatibility.LegacyApiConsumer;
+import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.annotations.FactoryAnnotation;
 import org.testng.internal.annotations.TestOrConfiguration;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.internal.Parser;
 
-/** Runs consumers compiled against TestNG 7.12.0 with the current merged jar. */
+/**
+ * Runs consumers compiled against the {@code apiBaselineVersion} release with the current merged
+ * jar.
+ */
 public class LegacyApiCompatibilityTest {
 
   @Test(description = "GITHUB-3615")
@@ -49,6 +55,22 @@ public class LegacyApiCompatibilityTest {
     assertThat(factory.getLazy()).isEqualTo(Lazy.TRUE);
     factory.setLazy(null);
     assertThat(factory.getLazy()).isEqualTo(Lazy.UNSET);
+  }
+
+  @Test(description = "GITHUB-3640")
+  public void legacyConstructorOrMethodWrapsAMethod() throws Exception {
+    Method method = ConvertedTest.class.getMethod("toString");
+    ConstructorOrMethod wrapped = LegacyApiConsumer.constructorOrMethod(method);
+    assertThat(wrapped.getMethod()).isEqualTo(method);
+    assertThat(wrapped.getConstructor()).isNull();
+  }
+
+  @Test(description = "GITHUB-3640")
+  public void legacyConstructorOrMethodWrapsAConstructor() throws Exception {
+    Constructor<?> constructor = ConvertedTest.class.getConstructor(String.class, int.class);
+    ConstructorOrMethod wrapped = LegacyApiConsumer.constructorOrMethod(constructor);
+    assertThat(wrapped.getConstructor()).isEqualTo(constructor);
+    assertThat(wrapped.getMethod()).isNull();
   }
 
   @Test(description = "GITHUB-3615")

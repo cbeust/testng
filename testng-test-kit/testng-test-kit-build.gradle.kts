@@ -20,6 +20,13 @@ pluginManager.withPlugin("net.ltgt.errorprone") {
     }
 }
 
+// This module holds test fixtures. The audit skips them, as it skips test classes.
+pluginManager.withPlugin("io.github.andygoossens.modernizer") {
+    configure<io.github.andygoossens.gradle.plugins.ModernizerPluginExtension> {
+        skip.set(true)
+    }
+}
+
 dependencies {
     api(platform("org.jetbrains.kotlin:kotlin-bom:2.4.10"))
     api("org.jetbrains.kotlin:kotlin-stdlib") {

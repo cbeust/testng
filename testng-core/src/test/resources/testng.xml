@@ -109,6 +109,7 @@
       <class name="org.testng.conffailure.issue3522.Issue3522Test" />
       <class name="org.testng.conffailure.issue3533.Issue3533Test" />
       <class name="org.testng.conffailure.issue3616.Issue3616Test" />
+      <class name="org.testng.conffailure.issue3627.Issue3627Test" />
       <class name="test.superclass.MainTest" />
       <class name="test.superclass.Test3" />
       <class name="test.failures.FailuresTest" />
@@ -234,6 +235,7 @@
       <class name="org.testng.factory.issue553.IssueTest"/>
       <class name="org.testng.factory.issue1041.IssueTest"/>
       <class name="org.testng.factory.issue3576.IssueTest"/>
+      <class name="org.testng.factory.issue3650.IssueTest"/>
       <class name="org.testng.factory.issue1924.IssueTest"/>
       <class name="org.testng.factory.FactoryWithExcludedGroupTest" />
       <class name="org.testng.factory.issue1745.Github1745Test"/>
@@ -363,11 +365,14 @@
       <class name="org.testng.dependent.DepBugSampleTest" />
       <class name="org.testng.dependent.DepBugVerifyTest" />
       <class name="org.testng.dependent.DependsOnProtectedMethodTest" />
+      <class name="org.testng.dependent.issue3201.IssueTest"/>
       <class name="test.dependsongroup.DependsOnGroupsTest" />
       <class name="org.testng.dependent.GroupByInstancesTest" />
       <class name="org.testng.dependent.xml.GroupDependencyTest" />
       <class name="org.testng.dependent.DependencyFixTest"/>
       <class name="org.testng.dependent.issue1648.TestRunner"/>
+      <class name="org.testng.dependent.issue2840.IssueTest"/>
+      <class name="org.testng.dependent.issue3626.IssueTest"/>
       <class name="org.testng.dependent.issue3564.IssueTest"/>
     </classes>
   </test>

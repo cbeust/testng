@@ -79,6 +79,11 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 # Code Quality
 -PskipAutostyle=true          # Skip code formatting checks
 -PskipErrorProne=true         # Skip Error Prone checks
+-PskipModernizer=true         # Skip the Modernizer audit
+-PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
+-PskipApiCompatibility=true   # Skip the japicmp API compatibility check
+-PfailOnApiCompatibility=false # Only report API incompatibilities (default: true, fail)
+-PapiBaselineVersion=7.12.0   # Release the API is compared with (default: 7.12.0)
 ```
 
 ### Viewing All Parameters
@@ -411,7 +416,57 @@ Automatically publishes snapshots on every push to master:
 
 # Skip code quality checks
 ./gradlew build -PskipAutostyle=true -PskipErrorProne=true
+
+# List legacy API usages in production classes
+./gradlew --no-parallel modernizer --rerun
+
+# Compare the published jar's API with the last release
+./gradlew :testng:japicmp
 ```
+
+The `modernizer` task runs [Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin).
+It reads the compiled production classes of each Java module. It reports calls to old APIs that
+have a better replacement, such as `new Vector<>()`. It checks against `targetJavaVersion`, not the
+build JDK. So it does not suggest an API that the target version does not have. The task leaves out
+test classes and the test harness modules (`testng-test-kit`, `testng-test-osgi`). `check` depends
+on the task, so CI runs it.
+
+The task runs in audit mode. It logs each violation as a warning on the console. The warning gives
+the source file, the line and the suggested replacement. The build continues.
+`build/reports/modernizer/report.txt` holds only the count. A run that Gradle takes from the cache
+prints no warnings. `--rerun` makes Gradle run each `modernizer` task again.
+
+Use `-PfailOnModernizer=true` to make a violation fail the build. Use `--no-parallel` to keep the
+warnings of different modules apart.
+
+`:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
+release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
+every class of both jars, internal and non-exported packages included. The new side also compares
+the `org.testng:testng-asserts` jar the build resolves: the assertion classes (`org.testng.Assert`,
+`AssertJUnit`, `FileAssert`, `org.testng.asserts`, `org.testng.internal.junit`) moved there in
+#3287, and the published pom depends on it at compile scope, so consumers still get them. A break
+in a future testng-asserts release therefore fails this check, but the check cannot see that
+testng-asserts exports no OSGi package (#3643). Each side carries its own
+dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
+a class from the classpath when a compared class needs it (a superclass or an interface), so a
+missing dependency fails the task only then: dropping one that no compared class extends leaves it
+green. The reports are `testng/build/reports/japicmp/index.html`, `report.md` and `report.xml`;
+the first two list binary and source incompatibilities in separate sections, with an
+`OSGi-exported` column that says whether the row's package is in the `Export-Package` header of
+either jar. Either kind fails the task; `-PfailOnApiCompatibility=false` only reports them.
+In that mode, the task prints its warning only when it runs. A run that Gradle takes from the
+cache prints nothing, but the reports still list the incompatibilities. Add `--rerun` to see the
+warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun`.
+`check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
+it on its own and uploads the reports as the `japicmp-report` artifact.
+`testng.api-compatibility.gradle.kts` lists the accepted breaks, each with a comment naming its
+PR. A break on a member is excluded one member at a time. A break on a class itself is accepted by
+its change type, for example `CLASS_NOW_NOT_EXTENDABLE`, so the gate still checks the members of
+that class. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
+accepted when `CHANGES.txt` records it under *Possible backward incompatible changes*.
+`compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
+`build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
+`testng.api-compatibility.gradle.kts` next to it.
 
 ### Viewing Configuration
 

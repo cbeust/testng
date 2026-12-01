@@ -2,6 +2,13 @@ plugins {
     id("testng.java-library")
 }
 
+// This module tests the published bundle. Its classes are tests, so the audit skips them.
+pluginManager.withPlugin("io.github.andygoossens.modernizer") {
+    configure<io.github.andygoossens.gradle.plugins.ModernizerPluginExtension> {
+        skip.set(true)
+    }
+}
+
 val testngRepository = configurations.create("testngRepository") {
     isCanBeConsumed = false
     isCanBeResolved = true

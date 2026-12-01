@@ -49,3 +49,7 @@ if (!buildParameters.skipAutostyle) {
 if (!buildParameters.skipErrorProne) {
     apply(plugin = "testng.errorprone")
 }
+
+if (!buildParameters.skipModernizer) {
+    apply(plugin = "testng.modernizer")
+}
