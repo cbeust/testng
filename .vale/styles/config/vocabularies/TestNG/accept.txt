@@ -370,6 +370,7 @@ resolveEntity
 retargets
 rethrown
 retryAnalyzer
+returnCode
 returnType
 rewraps
 rootNode

@@ -4,21 +4,22 @@ import org.testng.IFactory;
 import org.testng.IFactoryInstance;
 
 /**
- * The public view of one instance produced by a <code>&#64;Factory</code>, and the single place
- * holding that instance's factory metadata. {@link ParameterInfo} and {@link LazyParameterInfo}
- * delegate to it rather than duplicating the state.
+ * Describes one instance that a {@code @Factory} created, for users of TestNG.
  *
- * <p>Two indexes are recorded because two different questions are being asked:
+ * <p>This is the only object that holds the factory data of the instance. {@link ParameterInfo} and
+ * {@link LazyParameterInfo} read it from here, and keep no copy. The object holds two numbers:
  *
  * <ul>
- *   <li>{@code invocationIndex} -- the position of the factory <em>invocation</em> this instance
- *       came out of. That is what {@link IParameterInfo#getIndex()} has always returned, and it is
- *       kept unchanged.
- *   <li>{@code slot} -- the position of this instance inside that invocation's output. Always
- *       {@code 0} for a constructor factory, which produces one instance per invocation.
+ *   <li>{@code invocationIndex}, the place of the first instance of the same factory call in the
+ *       whole output of the factory. All the instances of one call share it. {@link
+ *       IParameterInfo#getIndex()} returns it, as it did in 7.12.0. For a constructor factory, it
+ *       is the number of the call, because each call creates one instance.
+ *   <li>{@code slot}, the place of this instance among the instances of the same call. It is always
+ *       0 for a constructor factory.
  * </ul>
  *
- * <p>{@link #getIndex()} is their sum: the instance's position in the factory's whole output.
+ * <p>{@link #getIndex()} returns their sum, the place of this instance in the whole output of the
+ * factory.
  */
 public final class FactoryInstance implements IFactoryInstance {
 
@@ -30,10 +31,9 @@ public final class FactoryInstance implements IFactoryInstance {
   FactoryInstance(int invocationIndex, int slot, Object[] parameters, IFactory factory) {
     this.invocationIndex = invocationIndex;
     this.slot = slot;
-    // Snapshot: an Iterator<Object[]> data provider is free to hand back the same array for every
-    // row (a reused buffer), and this outlives the invocation -- getParameters() is read from a
-    // listener, long after the provider has moved on. Without the copy every instance of such a
-    // factory would report the last row.
+    // Keep a copy. An Iterator<Object[]> data provider can return the same array for every row.
+    // A listener reads getParameters() long after the data provider has moved on. Without the
+    // copy, each instance of such a factory would report the last row.
     this.parameters = parameters.clone();
     this.factory = factory;
   }
@@ -53,15 +53,18 @@ public final class FactoryInstance implements IFactoryInstance {
     return factory;
   }
 
-  /** @return - The index of the factory invocation that produced this instance. */
+  /**
+   * Returns the place, in the whole output of the factory, of the first instance of the factory
+   * call that created this instance.
+   */
   int getInvocationIndex() {
     return invocationIndex;
   }
 
   /**
-   * @return - This instance's snapshot of the invocation parameters, without the further copy
-   *     {@link #getParameters()} hands to callers. Backs {@link IParameterInfo#getParameters()},
-   *     whose contract predates that defensive copy.
+   * Returns the copy of the parameters that this object keeps, not a new copy as {@link
+   * #getParameters()} does. {@link IParameterInfo#getParameters()} uses it, because that method
+   * returns the array itself, as it did in 7.12.0.
    */
   Object[] rawParameters() {
     return parameters;
