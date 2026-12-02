@@ -197,14 +197,9 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     // Guarded by canInvokeBeforeClassMethods().
     Map<ITestClass, Set<Object>> invokedBeforeClassMethods =
         Objects.requireNonNull(m_classMethodMap).getInvokedBeforeClassMethods();
-    // Compare the test instances by identity, never with equals. Two @Factory instances can be
-    // equal and still be two test instances. Each one must run its own @BeforeClass methods.
-    // The lock is per instance, so the workers of other instances can add to this set at the
-    // same time.
+    // Each equal @Factory instance must run its own @BeforeClass methods. See newInstanceSet().
     Set<Object> instances =
-        invokedBeforeClassMethods.computeIfAbsent(
-            testClass,
-            key -> Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>())));
+        invokedBeforeClassMethods.computeIfAbsent(testClass, key -> newInstanceSet());
     Object instance = mi.getInstance();
     if (!instances.contains(instance)) {
       instances.add(instance);
@@ -227,7 +222,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     }
   }
 
-  /** Invoke the @AfterClass methods if not done already */
+  /** Invoke the @AfterClass methods if this test method is the last one of the instance */
   protected void invokeAfterClassMethods(ITestClass testClass, IMethodInstance mi) {
     // if no BeforeClass than return immediately
     // used for parallel case when BeforeClass were already invoked
@@ -239,6 +234,13 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     if (!m_classMethodMap.removeAndCheckIfLast(mi.getMethod(), mi.getInstance())) {
       return;
     }
+
+    // Record the instance for code outside TestNG. The worker does not check this map before it
+    // runs the @AfterClass methods, so a change to the map cannot stop them.
+    m_classMethodMap
+        .getInvokedAfterClassMethods()
+        .computeIfAbsent(testClass, key -> newInstanceSet())
+        .add(mi.getInstance());
 
     if (RuntimeBehavior.useSymmetricListenerExecution()) {
       invokeAfterClassConfigurations(testClass, mi);
@@ -260,6 +262,14 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
                 ((ITestClassConfigInfo) testClass).getInstanceAfterClassMethods(instanceIdOf(mi)))
             .build();
     m_configInvoker.invokeConfigurations(attributes);
+  }
+
+  // A set for the before-class or after-class map of ClassMethodMap. It compares the test instances
+  // by identity, never with equals: two @Factory instances can be equal and still be two test
+  // instances. It is synchronized because the lock is per instance, so the workers of other
+  // instances can add to the same set at the same time.
+  private static Set<Object> newInstanceSet() {
+    return Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
   }
 
   /**
