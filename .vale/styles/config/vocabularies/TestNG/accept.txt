@@ -186,6 +186,7 @@ expectedExceptions
 expirationDate
 extraListeners
 factoryClass
+factoryInstance
 failedTests
 failMessage
 failover
@@ -408,6 +409,8 @@ suiteRunners
 suiteXml
 superset
 tagName
+targetClass
+tc
 teardown
 tearDown
 testcase

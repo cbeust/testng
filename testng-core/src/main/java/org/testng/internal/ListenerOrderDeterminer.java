@@ -16,22 +16,23 @@ import org.testng.collections.Lists;
 import org.testng.internal.collections.Pair;
 
 /**
- * A Utility that helps us differentiate between a user's listener and preferential Listener.
+ * Puts the listeners in the order in which TestNG calls them.
  *
- * <p>When dealing with TestNG listeners we would need to ensure that the user created listeners are
- * invoked first followed by Preferential listeners. This is required so that we always honour any
- * state changes that a user's listener may have done to the internal state of objects that can
- * affect the outcome of the execution (for e.g.,{@link org.testng.ITestResult})
+ * <p>TestNG calls the listeners of the user first, and the preferential listeners last, for the
+ * "before" events and for the "after" events. A preferential listener is, for example, the listener
+ * of an IDE (integrated development environment). A listener of the user can change the state of
+ * TestNG objects, for example an {@link org.testng.ITestResult}. The preferential listener comes
+ * last, so it sees those changes, and the IDE shows the same results as TestNG.
  *
- * <p>The ordering must be done such that, when dealing with "beforeXXX|afterXXX" we group all the
- * IDE listeners at the end. That way, we can always ensure that the preferential listeners (for
- * e.g., IDE listeners) always honour the changes that were done to the TestNG internal states and
- * give a consistent experience for users.
+ * <p>A listener is preferential when the name of its package contains one of the names in the
+ * system property {@code testng.preferential.listeners.package}. The property holds names separated
+ * by commas, with no spaces. The default is {@code com.intellij.rt.*}. TestNG removes each {@code
+ * .*} before it compares the names. TestNG reads the property once, when it loads this class.
  */
 public final class ListenerOrderDeterminer {
 
   private ListenerOrderDeterminer() {
-    // Defeat instantiation
+    // A class of static methods only. Nobody creates an instance.
   }
 
   private static final List<String> PREFERENTIAL_PACKAGES =
@@ -45,8 +46,12 @@ public final class ListenerOrderDeterminer {
               .anyMatch(each -> clazz.getPackage().getName().contains(each));
 
   /**
-   * @param original - The original collection of listeners
-   * @return - A re-ordered collection wherein preferential listeners are added at the end
+   * Sorts the listeners with {@code comparator}, then moves the preferential listeners to the end.
+   *
+   * @param original the listeners. The result leaves out each {@code null} element. The sort runs
+   *     first, so a non-null {@code comparator} can receive a {@code null} element.
+   * @param comparator the comparator, or {@code null} to keep the order of {@code original}.
+   * @return a new list: the listeners of the user, then the preferential listeners.
    */
   public static <T extends ITestNGListener> List<T> order(
       Collection<T> original, @Nullable ListenerComparator comparator) {
@@ -58,9 +63,14 @@ public final class ListenerOrderDeterminer {
   }
 
   /**
-   * @param original - The original collection of listeners
-   * @return - A reversed ordered list wherein the user listeners are found in reverse order
-   *     followed by preferential listeners also in reverse order.
+   * Sorts the listeners with {@code comparator}, then reverses them, but keeps the preferential
+   * listeners at the end.
+   *
+   * @param original the listeners. The result leaves out each {@code null} element. The sort runs
+   *     first, so a non-null {@code comparator} can receive a {@code null} element.
+   * @param comparator the comparator, or {@code null} to keep the order of {@code original}.
+   * @return a new list: the listeners of the user in reverse order, then the preferential listeners
+   *     in reverse order.
    */
   public static <T extends ITestNGListener> List<T> reversedOrder(
       Collection<T> original, @Nullable ListenerComparator comparator) {
