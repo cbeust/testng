@@ -26,9 +26,10 @@ import org.testng.internal.XmlMethodSelector;
  */
 public class ClassMethodMap {
   private final Map<Object, Collection<ITestNGMethod>> classMap = new ConcurrentHashMap<>();
-  // The worker reads these two maps to decide if the @BeforeClass or @AfterClass methods of a test
-  // instance must run.
+  // The worker reads this map to decide if the @BeforeClass methods of a test instance must run.
   private final Map<ITestClass, Set<Object>> beforeClassMethods = new ConcurrentHashMap<>();
+  // TestNG does not read this map or add to it. Only the deprecated getInvokedAfterClassMethods()
+  // returns it.
   private final Map<ITestClass, Set<Object>> afterClassMethods = new ConcurrentHashMap<>();
 
   /**
@@ -96,10 +97,16 @@ public class ClassMethodMap {
   }
 
   /**
-   * Returns the sets that the worker reads before it runs the {@code @AfterClass} methods.
+   * Returns a map of test instances that TestNG does not use.
+   *
+   * <p>TestNG does not read this map or add to it. The worker uses {@link
+   * #removeAndCheckIfLast(ITestNGMethod, Object)} to decide when to run the {@code @AfterClass}
+   * methods of a test instance.
    *
    * @return For each test class, a set of test instances.
+   * @deprecated since 7.13. TestNG does not use this map. TestNG 8.0 will remove this method.
    */
+  @Deprecated
   public Map<ITestClass, Set<Object>> getInvokedAfterClassMethods() {
     return afterClassMethods;
   }

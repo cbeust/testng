@@ -5,7 +5,6 @@ import static org.testng.ListenerComparator.sort;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -236,48 +235,31 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       return;
     }
 
-    //
-    // Invoke after class methods if this test method is the last one
-    //
-    List<IMethodInstance> invokeInstances = new ArrayList<>();
-    ITestNGMethod tm = mi.getMethod();
-    boolean removalSuccessful = m_classMethodMap.removeAndCheckIfLast(tm, mi.getInstance());
-    if (!removalSuccessful) {
+    // Invoke the @AfterClass methods only if this test method is the last one.
+    if (!m_classMethodMap.removeAndCheckIfLast(mi.getMethod(), mi.getInstance())) {
       return;
-    }
-    Map<ITestClass, Set<Object>> invokedAfterClassMethods =
-        m_classMethodMap.getInvokedAfterClassMethods();
-    Set<Object> instances =
-        invokedAfterClassMethods.computeIfAbsent(testClass, key -> new HashSet<>());
-    Object inst = mi.getInstance();
-    if (!instances.contains(inst)) {
-      invokeInstances.add(mi);
     }
 
     if (RuntimeBehavior.useSymmetricListenerExecution()) {
-      invokeAfterClassConfigurations(testClass, invokeInstances);
+      invokeAfterClassConfigurations(testClass, mi);
       invokeListenersOnAfterClass(testClass, m_listeners);
     } else {
       invokeListenersOnAfterClass(testClass, m_listeners);
-      invokeAfterClassConfigurations(testClass, invokeInstances);
+      invokeAfterClassConfigurations(testClass, mi);
     }
   }
 
-  private void invokeAfterClassConfigurations(
-      ITestClass testClass, List<IMethodInstance> invokeInstances) {
-    for (IMethodInstance invokeInstance : invokeInstances) {
-      ConfigMethodArguments attributes =
-          new ConfigMethodArguments.Builder()
-              .forTestClass(testClass)
-              .forSuite(m_testContext.getSuite().getXmlSuite())
-              .usingParameters(m_parameters)
-              .usingInstance(invokeInstance.getInstance())
-              .usingConfigMethodsAs(
-                  ((ITestClassConfigInfo) testClass)
-                      .getInstanceAfterClassMethods(instanceIdOf(invokeInstance)))
-              .build();
-      m_configInvoker.invokeConfigurations(attributes);
-    }
+  private void invokeAfterClassConfigurations(ITestClass testClass, IMethodInstance mi) {
+    ConfigMethodArguments attributes =
+        new ConfigMethodArguments.Builder()
+            .forTestClass(testClass)
+            .forSuite(m_testContext.getSuite().getXmlSuite())
+            .usingParameters(m_parameters)
+            .usingInstance(mi.getInstance())
+            .usingConfigMethodsAs(
+                ((ITestClassConfigInfo) testClass).getInstanceAfterClassMethods(instanceIdOf(mi)))
+            .build();
+    m_configInvoker.invokeConfigurations(attributes);
   }
 
   /**

@@ -139,6 +139,7 @@ Next release: 7.13.0.
 
 ### Deprecated
 
+- [GITHUB-3665](https://github.com/testng-team/testng/issues/3665): org.testng.ClassMethodMap.getInvokedAfterClassMethods(). TestNG does not read the map that it returns or add to it. TestMethodWorker.invokeAfterClassMethods read the map before it ran the @AfterClass methods of a test instance. No TestNG code has added to the map since the method was added in 2007. So that check had no effect, and the worker no longer reads the map. ClassMethodMap.removeAndCheckIfLast still decides when the @AfterClass methods run. TestNG 8.0 will remove the method. TestMethodWorkerAfterClassTest checks that the worker does not read the map or add to it (Conor Schmertz)
 - org.testng.internal.Parameters.injectParameters(`Object[]`, Method, ITestContext), the form TestNG's own invoker used until now. It knows nothing of the IParameterResolvers a run registers, so a parameter one of them owns is counted against the data provider row and the method fails on arity with nothing saying resolution was skipped. injectParameters(`Object[]`, ITestNGMethod, ITestContext, Collection) is what TestNG calls (Julien Herr)
 
 ### Fixed
