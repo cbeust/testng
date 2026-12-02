@@ -35,7 +35,7 @@ public class ConstructorOrMethod {
    * constructor, not {@link #ConstructorOrMethod(Executable)}.
    *
    * <p>TestNG usually breaks a member of an internal package and records the break in {@code
-   * CHANGES.txt}. This class is an exception, because {@link
+   * CHANGELOG.md}. This class is an exception, because {@link
    * org.testng.ITestNGMethod#getConstructorOrMethod()} gives it to users, and an implementation of
    * {@code ITestNGMethod} outside TestNG can build it.
    *
