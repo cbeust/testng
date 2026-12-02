@@ -29,6 +29,7 @@ import test.annotationtransformer.issue2312.SampleTestClass;
 import test.annotationtransformer.issue2536.data.nested.ClassContainer;
 import test.annotationtransformer.issue2536.data.nested.ClassContainer.NonGroupClass3;
 import test.annotationtransformer.issue2536.listeners.ExternalGroupManager;
+import test.annotationtransformer.issue2730.ClassLevelTransformer;
 
 public class AnnotationTransformerTest extends SimpleBaseTest {
 
@@ -275,6 +276,16 @@ public class AnnotationTransformerTest extends SimpleBaseTest {
     myTestNG.run();
     int retried = RetryListener.getExecutionCount();
     assertThat(retried).isEqualTo(1);
+  }
+
+  @Test(description = "GITHUB-2730")
+  public void ensureAnnotationTransformerInvokedOnceForClassLevelTestAnnotation() {
+    TestNG testng = create(test.annotationtransformer.issue2730.SampleTestClass.class);
+    ClassLevelTransformer transformer = new ClassLevelTransformer();
+    testng.addListener(transformer);
+    testng.run();
+    assertThat(transformer.getTransformedClasses())
+        .containsExactly(test.annotationtransformer.issue2730.SampleTestClass.class);
   }
 
   @Test(description = "GITHUB-2536", dataProvider = "getXmlPackages")

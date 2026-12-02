@@ -269,7 +269,7 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
               cls,
               null,
               null,
-              new Pair<>(inter.getAnnotation(a), annotationClass),
+              new Pair<>(inter.getAnnotation(a), cls),
               null));
     }
     for (Class<?> superInterface : inter.getInterfaces()) {
@@ -298,9 +298,6 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
               transform(obj, testClass, testConstructor, testMethod, whichClass);
               return obj;
             });
-    if (whichClass == null && testClass != null) {
-      transform(result, testClass, testConstructor, testMethod, whichClass);
-    }
     //noinspection unchecked
     return (A) result;
   }
