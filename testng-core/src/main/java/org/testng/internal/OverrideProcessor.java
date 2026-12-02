@@ -7,12 +7,22 @@ import org.testng.xml.IPostProcessor;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
-/** Override the groups included in the XML file with groups specified on the command line. */
+/**
+ * Replaces the groups of each {@code <test>} with the groups that {@link org.testng.TestNG} sets,
+ * for example from the {@code -groups} and {@code -excludegroups} options. An empty list of groups
+ * changes nothing.
+ */
 public class OverrideProcessor implements IPostProcessor {
 
   private final String @Nullable [] m_groups;
   private final String @Nullable [] m_excludedGroups;
 
+  /**
+   * Creates the processor.
+   *
+   * @param groups the groups to include, or {@code null}.
+   * @param excludedGroups the groups to exclude, or {@code null}.
+   */
   public OverrideProcessor(String @Nullable [] groups, String @Nullable [] excludedGroups) {
     m_groups = groups;
     m_excludedGroups = excludedGroups;

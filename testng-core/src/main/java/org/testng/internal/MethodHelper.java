@@ -35,7 +35,7 @@ import org.testng.internal.invokers.IInvocationStatus;
 import org.testng.util.TimeUtils;
 import org.testng.xml.XmlTest;
 
-/** Collection of helper methods to help sort and arrange methods. */
+/** Helps to select, sort and match the test methods and the configuration methods. */
 public class MethodHelper {
   private static final Map<ITestNGMethod[], Graph<ITestNGMethod>> GRAPH_CACHE =
       new ConcurrentHashMap<>();
@@ -43,15 +43,17 @@ public class MethodHelper {
   private static final Map<Pair<String, String>, Boolean> MATCH_CACHE = new ConcurrentHashMap<>();
 
   /**
-   * Collects and orders test or configuration methods
+   * Selects the methods by group, and sorts them so that each method comes after the methods that
+   * it depends on.
    *
-   * @param methods methods to be worked on
-   * @param forTests true for test methods, false for configuration methods
-   * @param runInfo - {@link RunInfo} object.
-   * @param finder annotation finder
-   * @param unique true for unique methods, false otherwise
-   * @param outExcludedMethods - A List of excluded {@link ITestNGMethod} methods.
-   * @return an array of ordered methods
+   * @param methods the methods.
+   * @param forTests {@code true} for test methods, {@code false} for configuration methods.
+   * @param runInfo the method selectors of the run.
+   * @param finder the finder that reads the annotations.
+   * @param unique {@code true} to keep only one method of each name in a class hierarchy.
+   * @param outExcludedMethods receives the methods that are left out.
+   * @param comparator the order of the methods that no dependency orders.
+   * @return the methods, in order.
    */
   public static ITestNGMethod[] collectAndOrderMethods(
       List<ITestNGMethod> methods,
@@ -79,11 +81,16 @@ public class MethodHelper {
   }
 
   /**
-   * Finds TestNG methods that the specified TestNG method depends upon
+   * Returns the methods in {@code methods} that the {@code dependsOnMethods} values of {@code m}
+   * name.
    *
-   * @param m TestNG method
-   * @param methods list of methods to search for depended upon methods
-   * @return an array of methods that match the criteria
+   * @param m the method.
+   * @param methods the methods to search.
+   * @return the methods that the values name.
+   * @throws TestNGException when a value names no method, unless {@code m} ignores missing
+   *     dependencies or always runs. It also throws when {@code m} is a configuration method, and
+   *     the methods to search hold no other configuration method of the same kind. The two flags do
+   *     not stop that case.
    */
   protected static ITestNGMethod[] findDependedUponMethods(
       ITestNGMethod m, List<ITestNGMethod> methods) {
@@ -126,25 +133,35 @@ public class MethodHelper {
   }
 
   /**
-   * Finds TestNG methods that the specified TestNG method depends upon
+   * Returns the methods in {@code incoming} that the {@code dependsOnMethods} values of {@code m}
+   * name.
    *
-   * @param m TestNG method
-   * @param incoming list of methods to search for depended upon methods
-   * @return an array of methods that match the criteria
+   * @param m the method.
+   * @param incoming the methods to search.
+   * @return the methods that the values name.
+   * @throws TestNGException when a value names no method, unless {@code m} ignores missing
+   *     dependencies or always runs. It also throws when {@code m} is a configuration method, and
+   *     the methods to search hold no other configuration method of the same kind. The two flags do
+   *     not stop that case.
    */
   public static ITestNGMethod[] findDependedUponMethods(ITestNGMethod m, ITestNGMethod[] incoming) {
     return findDependedUponMethods(m, incoming, m.getMethodsDependedUpon());
   }
 
   /**
-   * GITHUB-3201. Finds the TestNG methods that one {@code dependsOnMethods} value of the specified
-   * TestNG method names. {@link #findDependedUponMethods(ITestNGMethod, ITestNGMethod[])} returns
-   * the methods of all of its values.
+   * Returns the methods in {@code incoming} that one {@code dependsOnMethods} value of {@code m}
+   * names (GITHUB-3201). {@link #findDependedUponMethods(ITestNGMethod, ITestNGMethod[])} returns
+   * the methods of all the values.
    *
-   * @param m TestNG method
-   * @param incoming list of methods to search for depended upon methods
-   * @param dependency one of the values of {@link ITestNGMethod#getMethodsDependedUpon()} of m
-   * @return an array of methods that match the criteria
+   * @param m the method.
+   * @param incoming the methods to search.
+   * @param dependency one of the values of {@link ITestNGMethod#getMethodsDependedUpon()} of {@code
+   *     m}.
+   * @return the methods that the value names.
+   * @throws TestNGException when a value names no method, unless {@code m} ignores missing
+   *     dependencies or always runs. It also throws when {@code m} is a configuration method, and
+   *     the methods to search hold no other configuration method of the same kind. The two flags do
+   *     not stop that case.
    */
   public static ITestNGMethod[] findDependedUponMethods(
       ITestNGMethod m, ITestNGMethod[] incoming, String dependency) {
@@ -164,8 +181,8 @@ public class MethodHelper {
     if (isConfiguration) {
       methods =
           Arrays.stream(incoming)
-              .filter(tm -> !tm.equals(m)) // exclude the current config method from the list
-              .filter(predicate) // include only similar config methods
+              .filter(tm -> !tm.equals(m)) // Leave out m itself.
+              .filter(predicate) // Keep the configuration methods of the same kind.
               .toArray(ITestNGMethod[]::new);
 
       if (methods.length == 0) {
@@ -193,14 +210,14 @@ public class MethodHelper {
             isConfiguration
                 ? MethodHelper::calculateMethodCanonicalName
                 : each -> nameToMatch(each, m);
-        // Escapes $ in regexps as it is not meant for end - line matching, but inner class matches.
+        // Escape $. In a value, it separates a nested class, and does not mean the end of a line.
         regexp = fullyQualifiedRegexp.replace("$", "\\$");
         MatchResults results = matchMethod(candidates, regexp, nameOf);
         foundAtLeastAMethod = results.foundAtLeastAMethod;
         vResult.addAll(results.matchedMethods);
         if (!foundAtLeastAMethod) {
-          // Replace the declaring class name in the dependsOnMethods value with
-          // the fully qualified test class name and retry the method matching.
+          // Put the name of the test class in place of the class name in the value, and try
+          // again.
           int lastIndex = regexp.lastIndexOf('.');
           String newMethodName;
           if (lastIndex != -1) {
@@ -245,11 +262,12 @@ public class MethodHelper {
   }
 
   /**
-   * Finds method based on regex and TestNGMethod. If regex doesn't represent the class name, uses
-   * the TestNG method's class name.
+   * Returns the Java method that {@code regExp} names, so that the error message can say why it
+   * does not match. When {@code regExp} has no class name, it uses the class that declares {@code
+   * testngMethod}.
    *
-   * @param testngMethod TestNG method
-   * @param regExp regex representing a method and/or related class name
+   * @param testngMethod the method that has the {@code dependsOnMethods} value.
+   * @param regExp the value, with or without a class name.
    */
   private static @Nullable Method findMethodByName(
       ITestNGMethod testngMethod, @Nullable String regExp) {
@@ -276,17 +294,32 @@ public class MethodHelper {
         }
       }
     } catch (Exception e) {
-      // only logging
+      // Log the error only.
       Utils.log("MethodHelper", 3, "Caught exception while searching for methods using regex");
     }
     return null;
   }
 
+  /**
+   * Tells if the {@code @Test} annotation of {@code objectClass} enables it.
+   *
+   * @param objectClass the class.
+   * @param finder the finder that reads the annotations.
+   * @return {@code true} when the class is enabled, or has no {@code @Test} annotation.
+   */
   public static boolean isEnabled(Class<?> objectClass, IAnnotationFinder finder) {
     ITestAnnotation testClassAnnotation = AnnotationHelper.findTest(finder, objectClass);
     return isEnabled(testClassAnnotation);
   }
 
+  /**
+   * Tells if {@code m} is enabled. Its {@code @Test} annotation decides. Without one, the
+   * {@code @Test} annotation of its class decides.
+   *
+   * @param m the method.
+   * @param finder the finder that reads the annotations.
+   * @return {@code true} when the method is enabled, or neither has a {@code @Test} annotation.
+   */
   public static boolean isEnabled(Method m, IAnnotationFinder finder) {
     ITestAnnotation annotation = AnnotationHelper.findTest(finder, m);
 
@@ -298,10 +331,23 @@ public class MethodHelper {
     return isEnabled(annotation);
   }
 
+  /**
+   * Tells if {@code test} enables its method.
+   *
+   * @param test the annotation, or {@code null}.
+   * @return {@code true} when {@code test} is {@code null} or enabled.
+   */
   public static boolean isEnabled(@Nullable ITestOrConfiguration test) {
     return null == test || test.getEnabled();
   }
 
+  /**
+   * Tells if a before or after configuration annotation has {@code alwaysRun = true}.
+   *
+   * @param configurationAnnotation the annotation, or {@code null}.
+   * @return {@code true} when the annotation is a before or after annotation with {@code alwaysRun
+   *     = true}.
+   */
   public static boolean isAlwaysRun(@Nullable IConfigurationAnnotation configurationAnnotation) {
     return null != configurationAnnotation
         && configurationAnnotation.getAlwaysRun()
@@ -310,18 +356,18 @@ public class MethodHelper {
   }
 
   /**
-   * Answers whether {@code alwaysRun} lets a configuration method run after a method invoked before
-   * it failed or was skipped. That is what {@code alwaysRun} means on an &#64;After method. On a
-   * &#64;Before method it only lifts the group filtering (GITHUB-1622).
+   * Tells if {@code alwaysRun} lets a configuration method run after an earlier method failed or
+   * was skipped. That is what {@code alwaysRun} does on an {@code @After} method. On a
+   * {@code @Before} method, it only makes TestNG ignore the group filters (GITHUB-1622).
    *
-   * <p>The role comes from {@code method}, not from the annotation. TestNG merges every
-   * configuration annotation on one Java method into one annotation object, so a {@code
-   * &#64;BeforeMethod &#64;AfterMethod(alwaysRun = true)} method bypasses a failure in its teardown
-   * role and not in its setup role.
+   * <p>The role comes from {@code method}, not from the annotation. TestNG merges all the
+   * configuration annotations of one Java method into one annotation object. So a method with
+   * {@code @BeforeMethod @AfterMethod(alwaysRun = true)} can run after a failure in its after role,
+   * and not in its before role.
    *
-   * @param method the configuration method, in the role TestNG is about to run it in
-   * @param annotation the annotation carried by the configuration method
-   * @return true if the method may run past a recorded failure
+   * @param method the configuration method, in the role in which TestNG runs it next.
+   * @param annotation the annotation of the configuration method.
+   * @return {@code true} when the method can run after a failure.
    */
   public static boolean canBypassConfigurationFailure(
       ITestNGMethod method, @Nullable IConfigurationAnnotation annotation) {
@@ -352,7 +398,12 @@ public class MethodHelper {
         || annotation.getAfterGroups().length != 0;
   }
 
-  /** Extracts the unique list of <code>ITestNGMethod</code>s. */
+  /**
+   * Returns each method of the lists once, in no fixed order.
+   *
+   * @param methods the lists of methods.
+   * @return a new list of the methods.
+   */
   public static List<ITestNGMethod> uniqueMethodList(Collection<List<ITestNGMethod>> methods) {
     Set<ITestNGMethod> resultSet = new HashSet<>();
 
@@ -375,9 +426,7 @@ public class MethodHelper {
       return result;
     }
 
-    //
-    // Create the graph
-    //
+    // Build the graph.
 
     Map<Object, List<ITestNGMethod>> testInstances = sortMethodsByInstance(methods);
 
@@ -394,27 +443,26 @@ public class MethodHelper {
       String[] methodsDependedUpon = m.getMethodsDependedUpon();
       if (methodsDependedUpon.length > 0) {
         ITestNGMethod[] methodsNamed;
-        // sortMethodsByInstance keeps NO_INSTANCE out of the map, so a method that carries no
-        // instance simply misses here.
+        // sortMethodsByInstance leaves NO_INSTANCE out of the map. So a method without an instance
+        // finds no list here.
         List<ITestNGMethod> instanceMethods = testInstances.get(IInstanceIdentity.getInstanceId(m));
         if (instanceMethods != null) {
           try {
-            // Search for other methods that depends upon with the same instance
+            // Look for the methods that m depends on among the methods of the same instance.
             methodsNamed = MethodHelper.findDependedUponMethods(m, instanceMethods);
           } catch (TestNGException e) {
-            // Maybe this method has a dependency on a method that resides in a different instance.
-            // Lets try searching for all methods now
+            // m can depend on a method of another instance. Look among all the methods.
             methodsNamed = MethodHelper.findDependedUponMethods(m, methods);
           }
         } else {
-          // Search all methods
+          // Look among all the methods.
           methodsNamed = MethodHelper.findDependedUponMethods(m, methods);
         }
         predecessors.addAll(Arrays.asList(methodsNamed));
       }
-      // A group configuration method is left out: it is resolved against configuration methods of
-      // its own kind here, where a group names test methods. DynamicGraphHelper is what carries a
-      // @BeforeGroups dependsOnGroups over to the tests of the group it runs before.
+      // Leave out @BeforeGroups and @AfterGroups methods. Here a group is searched among the
+      // configuration methods of one kind, but a group names test methods. DynamicGraphHelper
+      // gives the dependsOnGroups of a @BeforeGroups method to the tests of its group.
       boolean anyConfigExceptGroupConfigs =
           !(m.isBeforeGroupsConfiguration() || m.isAfterGroupsConfiguration());
       boolean isGroupAgnosticConfigMethod = !m.isTest() && anyConfigExceptGroupConfigs;
@@ -466,21 +514,28 @@ public class MethodHelper {
   }
 
   /**
-   * This method is used to create a map of test instances and their associated method(s) . Used to
-   * decrease the scope to only a methods instance when trying to find method dependencies.
+   * Groups the methods by their instance id. The search for a dependency then looks at the methods
+   * of the same instance first. A method without an instance is left out.
    *
-   * @param methods Methods to be sorted
-   * @return Map of Instances as the keys and the methods associated with the instance as the values
+   * @param methods the methods.
+   * @return the methods, by instance id.
    */
   private static Map<Object, List<ITestNGMethod>> sortMethodsByInstance(ITestNGMethod[] methods) {
-    // Group by the per-instance id rather than the instantiated instance so that building the
-    // dependency graph never forces a lazy @Factory instance to be created during collection.
+    // Group by the instance id, not the instance. So building the graph does not create a lazy
+    // @Factory instance.
     return Arrays.stream(methods)
         .parallel()
         .filter(IInstanceIdentity::carriesInstance)
         .collect(Collectors.groupingBy(IInstanceIdentity::getInstanceId, Collectors.toList()));
   }
 
+  /**
+   * Returns the name that a {@code dependsOnMethods} value matches: the name of the class that
+   * declares the method, a dot, and the name of the method.
+   *
+   * @param m the method.
+   * @return the name.
+   */
   protected static String calculateMethodCanonicalName(ITestNGMethod m) {
     return calculateMethodCanonicalName(m.getConstructorOrMethod().requireMethod());
   }
@@ -514,21 +569,20 @@ public class MethodHelper {
 
   private static List<ITestNGMethod> sortMethods(
       boolean forTests, List<ITestNGMethod> allMethods, Comparator<ITestNGMethod> comparator) {
-    // A configuration priority leads whatever -Dtestng.order selects, so that @BeforeX(priority)
-    // behaves like @Test(priority), which TestMethodComparator applies at run time without
-    // consulting MethodSorting. Configuration methods have no such run time scheduler -- they are
-    // invoked in the order collected here -- so this is the only seam the priority can act on. The
-    // default ordering already leads with the same key, so this only adds anything under the
-    // "methods" and "none" orderings, and it is a no-op while every method reports the default 0.
+    // The priority of a configuration method comes before the order that -Dtestng.order selects.
+    // So @BeforeX(priority) works as @Test(priority) does. TestMethodComparator applies the
+    // priority of a test method at run time, without MethodSorting. TestNG runs the configuration
+    // methods in the order of this list, so this is the only place where their priority can act.
+    // The default order already starts with the priority. So this changes only the "methods" and
+    // "none" orders, and only when a method has a priority other than 0.
     Comparator<ITestNGMethod> effectiveComparator =
         forTests ? comparator : MethodSorting.BY_PRIORITY.thenComparing(comparator);
     List<ITestNGMethod> sl = new ArrayList<>();
     List<ITestNGMethod> pl = new ArrayList<>();
     ITestNGMethod[] allMethodsArray = allMethods.toArray(new ITestNGMethod[0]);
 
-    // Fix the method inheritance if these are @Configuration methods to make
-    // sure base classes are invoked before child classes if 'before' and the
-    // other way around if they are 'after'
+    // Make configuration methods follow the class hierarchy: the base classes first for before
+    // methods, and the subclasses first for after methods.
     if (!forTests && allMethodsArray.length > 0) {
       ITestNGMethod m = allMethodsArray[0];
       boolean before =
@@ -538,12 +592,10 @@ public class MethodHelper {
               || m.isBeforeTestConfiguration();
       MethodInheritance.fixMethodInheritance(allMethodsArray, before);
 
-      // In-case the user has ended up using "dependsOn" on configurations, then sometimes
-      // TestNG ends up finding the configuration methods in such a way that, it can cause
-      // un-expected failures. This usually happens due to the fully qualified method names
-      // acting up. So let's re-order the methods such that, the independent configurations always
-      // bubble up to the top and the ones that have dependencies get pushed to the bottom.
-      // That way, when we do a topologicalSort sort, the logic would work fine.
+      // When configuration methods use dependsOnMethods, the order in which TestNG finds them can
+      // cause failures, mostly through their fully qualified names. So put the configuration
+      // methods without dependencies first, and the methods with dependencies after them. Then the
+      // topological sort works.
 
       allMethodsArray =
           Arrays.stream(allMethodsArray)
@@ -560,13 +612,25 @@ public class MethodHelper {
   }
 
   /**
-   * Methods {@code method} depends on, including {@code dependsOnMethods} predecessors from the
-   * ordering graph and, for a test method, the test methods of each {@code dependsOnGroups} group.
-   * The work queue walks only direct graph predecessors and handles transitivity itself. Group
-   * members are walked the same way, so a member's own method and group dependencies stay in the
-   * closure. The graph itself still omits those group edges for test methods: runtime scheduling
-   * carries them in {@code DynamicGraphHelper}. FailedReporter is the caller that needs the group
-   * members as well, so a passed member of a depended-upon group is kept in testng-failed.xml.
+   * Returns the methods that {@code method} depends on, direct or not. They come from two places:
+   *
+   * <ul>
+   *   <li>The predecessors of a method in the graph. They come from {@code dependsOnMethods}. For a
+   *       configuration method, they also come from {@code dependsOnGroups}. This is not so for a
+   *       {@code @BeforeGroups} or an {@code @AfterGroups} method.
+   *   <li>The test methods of each {@code dependsOnGroups} group of a test method. The graph does
+   *       not hold these, because {@code DynamicGraphHelper} handles them at run time. So this
+   *       method finds them itself. {@code FailedReporter} needs them, so that testng-failed.xml
+   *       keeps a member of the group that passed.
+   * </ul>
+   *
+   * <p>The search reads only the direct predecessors in the graph, and follows the chain itself. It
+   * follows the members of a group the same way, so their own dependencies are in the result too.
+   *
+   * @param method the method.
+   * @param methods the methods of the graph.
+   * @param comparator the order that the graph uses.
+   * @return the methods that {@code method} depends on.
    */
   public static List<ITestNGMethod> getMethodsDependedUpon(
       ITestNGMethod method, ITestNGMethod[] methods, Comparator<ITestNGMethod> comparator) {
@@ -617,7 +681,7 @@ public class MethodHelper {
     }
   }
 
-  // Interceptor-added methods can be absent from the ordering graph.
+  // A method that an interceptor added can be missing from the graph.
   private static Collection<ITestNGMethod> directPredecessors(
       Graph<ITestNGMethod> graph, ITestNGMethod method) {
     try {
@@ -627,8 +691,14 @@ public class MethodHelper {
     }
   }
 
-  // TODO: This needs to be revisited so that, we dont update the parameter list "methodList"
-  // but we are returning the values.
+  // TODO: Return the list, and do not change the parameter methodList.
+  /**
+   * Sets {@code testCls} as the test class of each method.
+   *
+   * @param methods the methods.
+   * @param testCls the test class.
+   * @param methodList receives each method, or {@code null}.
+   */
   public static void fixMethodsWithClass(
       ITestNGMethod[] methods, ITestClass testCls, @Nullable List<ITestNGMethod> methodList) {
     for (ITestNGMethod itm : methods) {
@@ -640,15 +710,34 @@ public class MethodHelper {
     }
   }
 
+  /**
+   * Wraps each method in a {@link MethodInstance}.
+   *
+   * @param sl the methods.
+   * @return a new list of the wrapped methods, in the same order.
+   */
   public static List<IMethodInstance> methodsToMethodInstances(List<ITestNGMethod> sl) {
     return sl.stream().map(MethodInstance::new).collect(Collectors.toList());
   }
 
+  /**
+   * Returns the method of each method instance.
+   *
+   * @param methodInstances the method instances.
+   * @return a new list of the methods, in the same order.
+   */
   public static List<ITestNGMethod> methodInstancesToMethods(
       List<IMethodInstance> methodInstances) {
     return methodInstances.stream().map(IMethodInstance::getMethod).collect(Collectors.toList());
   }
 
+  /**
+   * Prints the test methods and the configuration methods that TestNG invoked. It prints nothing
+   * when the verbosity is below 3.
+   *
+   * @param methods the methods.
+   * @param currentVerbosity the verbosity of the run.
+   */
   public static void dumpInvokedMethodInfoToConsole(ITestNGMethod[] methods, int currentVerbosity) {
     if (currentVerbosity < 3) {
       return;
@@ -729,6 +818,15 @@ public class MethodHelper {
         || tm.isAfterMethodConfiguration();
   }
 
+  /**
+   * Returns the canonical name of a method of {@code methodClass} with the name {@code methodName}.
+   * Inherited methods count too. When several methods have that name, the choice among them is not
+   * fixed. See {@link #calculateMethodCanonicalName(ITestNGMethod)}.
+   *
+   * @param methodClass the class.
+   * @param methodName the name of the method.
+   * @return the canonical name, or {@code null} when the class has no such method.
+   */
   protected static @Nullable String calculateMethodCanonicalName(
       Class<?> methodClass, String methodName) {
     Set<Method> methods = ClassHelper.getAvailableMethods(methodClass); // TESTNG-139
@@ -739,10 +837,22 @@ public class MethodHelper {
         .orElse(null);
   }
 
+  /**
+   * Removes the methods from the cache of canonical names.
+   *
+   * @param methods the methods. A {@code null} element is skipped.
+   */
   public static void clear(Stream<Method> methods) {
     methods.filter(Objects::nonNull).forEach(CANONICAL_NAME_CACHE::remove);
   }
 
+  /**
+   * Returns the time-out of {@code tm}: its {@code timeOut} when it is above 0, else its {@code
+   * invocationTimeOut}.
+   *
+   * @param tm the method.
+   * @return the time-out, in milliseconds.
+   */
   public static long calculateTimeOut(ITestNGMethod tm) {
     return tm.getTimeOut() > 0 ? tm.getTimeOut() : tm.getInvocationTimeOut();
   }

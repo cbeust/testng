@@ -11,9 +11,18 @@ import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlTest;
 
+/**
+ * A test method, as a method interceptor sees it. It gives the method and the instance that TestNG
+ * calls the method on.
+ */
 public class MethodInstance implements IMethodInstance {
   private final ITestNGMethod m_method;
 
+  /**
+   * Wraps {@code method}. {@link #getInstance()} gives the instance of {@code method}.
+   *
+   * @param method the test method.
+   */
   public MethodInstance(ITestNGMethod method) {
     m_method = method;
   }
@@ -36,18 +45,33 @@ public class MethodInstance implements IMethodInstance {
         .toString();
   }
 
+  /**
+   * Sorts the methods of one {@code <test>} in the order of the XML file.
+   *
+   * <ul>
+   *   <li>Methods of different classes follow the order of their {@code <class>} tags.
+   *   <li>Methods of one class follow the order of their {@code <include>} tags. A method with no
+   *       {@code <include>} tag of its own name compares as equal to the others. A method that a
+   *       regular expression in an {@code <include>} tag selects is such a method. Such a method
+   *       breaks the rules of {@link Comparator} (GITHUB-3676).
+   *   <li>A method of a class with no {@code <class>} tag, for example a class that a
+   *       {@code @Factory} created, comes after the others.
+   * </ul>
+   *
+   * <p>Methods of different {@code <test>} tags compare as equal. When one list holds the methods
+   * of more than one {@code <test>} tag, that also breaks the rules of {@link Comparator}.
+   */
   public static final Comparator<IMethodInstance> SORT_BY_INDEX =
       new Comparator<>() {
         @Override
         public int compare(IMethodInstance o1, IMethodInstance o2) {
-          // If the two methods are in different <test>
           ITestClass testClass1 = Utils.requireTestClassOf(o1.getMethod());
           ITestClass testClass2 = Utils.requireTestClassOf(o2.getMethod());
           XmlTest test1 = testClass1.getXmlTest();
           XmlTest test2 = testClass2.getXmlTest();
 
-          // If the two methods are not in the same <test>, we can't compare them. A method a
-          // @Factory produced has no <test> tag of its own, which reads the same way here.
+          // Methods of different <test> tags cannot be compared. A method that a @Factory created
+          // has no <test> tag of its own, and the same rule applies to it.
           String testName1 = test1 == null ? null : test1.getName();
           String testName2 = test2 == null ? null : test2.getName();
           if (!java.util.Objects.equals(testName1, testName2)) {
@@ -56,13 +80,12 @@ public class MethodInstance implements IMethodInstance {
 
           int result = 0;
 
-          // If the two methods are in the same <class>, compare them by their method
-          // index, otherwise compare them with their class index.
+          // Compare the methods of one class by the index of their <include> tags. Compare the
+          // methods of different classes by the index of their <class> tags.
           XmlClass class1 = testClass1.getXmlClass();
           XmlClass class2 = testClass2.getXmlClass();
 
-          // This can happen if these classes came from a @Factory, in which case, they
-          // don't have an associated XmlClass
+          // A class that a @Factory created has no <class> tag.
           if (class1 == null || class2 == null) {
             if (class1 != null) {
               return -1;

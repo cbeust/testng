@@ -101,6 +101,7 @@ afterInvocation
 afterMethods
 afterSuite
 afterTest
+allMethods
 alwaysRun
 annotationClass
 annotationFinder
@@ -144,6 +145,7 @@ confFail
 config
 configfailurepolicy
 configMethod
+configurationAnnotation
 configurers
 confSkip
 containsExactly
@@ -152,8 +154,10 @@ cquezel
 cssClasses
 ctor
 ctx
+currentVerbosity
 dataprovider
 dataProvider
+declaringClass
 deduplicated
 deduplicates
 defaultComment
@@ -293,6 +297,7 @@ metaGroups
 methodArray
 methodClass
 methodDeclaration
+methodInstances
 methodInterceptors?
 methodList
 methodName
@@ -318,6 +323,7 @@ nullable
 nullably
 nullin
 nullness
+objectClass
 objectFactory
 occurrenceIndex
 onClose
@@ -329,7 +335,9 @@ osgi
 otherHolder
 outDir
 outFormat
+outGroups
 outMethod
+outMethods
 outputdir
 outputDir
 outputDirectory
@@ -387,6 +395,7 @@ sha
 shas
 skipMessage
 skippedTests
+sl
 snakeyaml
 sName
 snapshotted
@@ -416,6 +425,7 @@ tearDown
 testcase
 testClass
 testClasses
+testCls
 testConstructor
 testContext
 testcontext
