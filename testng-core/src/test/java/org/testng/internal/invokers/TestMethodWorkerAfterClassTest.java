@@ -152,6 +152,32 @@ public class TestMethodWorkerAfterClassTest {
     assertThat(arguments.getValue().getInstance()).isSameAs(instance);
   }
 
+  @Test(description = "GITHUB-3665")
+  public void afterClassRunsWhenTheAfterClassSetDoesNotSupportAdd() {
+    Fixture fixture = new Fixture(1, 1);
+    Object instance = fixture.instances.get(0);
+    fixture
+        .classMethodMap
+        .getInvokedAfterClassMethods()
+        .put(fixture.testClass, Collections.emptySet());
+    List<ITestClass> listenerCalls = new ArrayList<>();
+    fixture.listeners.add(
+        new IClassListener() {
+          @Override
+          public void onAfterClass(ITestClass testClass) {
+            listenerCalls.add(testClass);
+          }
+        });
+
+    fixture.finish(0, 0);
+
+    assertThat(listenerCalls).containsExactly(fixture.testClass);
+    ArgumentCaptor<ConfigMethodArguments> arguments =
+        ArgumentCaptor.forClass(ConfigMethodArguments.class);
+    verify(fixture.configInvoker).invokeConfigurations(arguments.capture());
+    assertThat(arguments.getValue().getInstance()).isSameAs(instance);
+  }
+
   /**
    * Equal test instances of one test class, the test methods of each instance, and one worker for
    * each instance. All the workers share one {@link ClassMethodMap}, as in a parallel run.

@@ -237,10 +237,16 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
 
     // Record the instance for code outside TestNG. The worker does not check this map before it
     // runs the @AfterClass methods, so a change to the map cannot stop them.
-    m_classMethodMap
-        .getInvokedAfterClassMethods()
-        .computeIfAbsent(testClass, key -> newInstanceSet())
-        .add(mi.getInstance());
+    Set<Object> afterClassInstances =
+        m_classMethodMap
+            .getInvokedAfterClassMethods()
+            .computeIfAbsent(testClass, key -> newInstanceSet());
+    try {
+      afterClassInstances.add(mi.getInstance());
+    } catch (UnsupportedOperationException ignored) {
+      // Code outside TestNG put a set here that does not support add, such as an unmodifiable
+      // set. The record is only for that code, so skip it and still run the @AfterClass methods.
+    }
 
     if (RuntimeBehavior.useSymmetricListenerExecution()) {
       invokeAfterClassConfigurations(testClass, mi);
