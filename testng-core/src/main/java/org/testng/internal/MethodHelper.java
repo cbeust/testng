@@ -41,6 +41,7 @@ public class MethodHelper {
       new ConcurrentHashMap<>();
   private static final Map<Method, String> CANONICAL_NAME_CACHE = new ConcurrentHashMap<>();
   private static final Map<Pair<String, String>, Boolean> MATCH_CACHE = new ConcurrentHashMap<>();
+  private static final Pattern STARTS_WITH_QUANTIFIER = Pattern.compile("[*+?{]");
 
   /**
    * Selects the methods by group, and sorts them so that each method comes after the methods that
@@ -215,20 +216,18 @@ public class MethodHelper {
         MatchResults results = matchMethod(candidates, regexp, nameOf);
         foundAtLeastAMethod = results.foundAtLeastAMethod;
         vResult.addAll(results.matchedMethods);
-        if (!foundAtLeastAMethod) {
+        if (!foundAtLeastAMethod && fullyQualifiedRegexp.indexOf('.') != -1) {
           // Put the name of the test class in place of the class name in the value, and try
-          // again.
-          int lastIndex = regexp.lastIndexOf('.');
-          String newMethodName;
-          if (lastIndex != -1) {
-            String clazzName =
-                (m.getTestClass() != null ? m.getTestClass().getRealClass() : m.getRealClass())
-                    .getName();
-            newMethodName = clazzName + regexp.substring(lastIndex);
-            results = matchMethod(candidates, newMethodName, nameOf);
-            foundAtLeastAMethod = results.foundAtLeastAMethod;
-            vResult.addAll(results.matchedMethods);
-          }
+          // again. Each method goes by the name of its test class here, also a method that it
+          // inherits.
+          String newMethodName = withTestClassName(fullyQualifiedRegexp, effectiveTestClass(m));
+          results =
+              matchMethod(
+                  candidates,
+                  newMethodName,
+                  each -> effectiveTestClass(each).getName() + "." + each.getMethodName());
+          foundAtLeastAMethod = results.foundAtLeastAMethod;
+          vResult.addAll(results.matchedMethods);
         }
       }
 
@@ -259,6 +258,33 @@ public class MethodHelper {
     } // end for
 
     return vResult.toArray(new ITestNGMethod[0]);
+  }
+
+  /**
+   * GITHUB-949. Returns the pattern that tries a {@code dependsOnMethods} value again on the test
+   * class. The test class name takes the place of the class part of the value. So {@code
+   * com.example.Base.prepare} names the {@code prepare} method of a test class that overrides it.
+   * The class part is the name of the test class, or of one of its superclasses, that the value
+   * starts with. Otherwise, it is everything before the last dot. A quantifier after that dot, as
+   * in the pattern {@code init.*}, makes the dot part of the pattern, and the value then has no
+   * class part. The pattern quotes the test class name, because the name of a nested class has a
+   * {@code $}.
+   */
+  private static String withTestClassName(String dependency, Class<?> testClass) {
+    String methodPart = dependency;
+    Class<?> named = testClass;
+    while (named != null && !dependency.startsWith(named.getName() + ".")) {
+      named = named.getSuperclass();
+    }
+    if (named != null) {
+      methodPart = dependency.substring(named.getName().length() + 1);
+    } else {
+      String afterLastDot = dependency.substring(dependency.lastIndexOf('.') + 1);
+      if (!STARTS_WITH_QUANTIFIER.matcher(afterLastDot).lookingAt()) {
+        methodPart = afterLastDot;
+      }
+    }
+    return Pattern.quote(testClass.getName() + ".") + methodPart.replace("$", "\\$");
   }
 
   /**

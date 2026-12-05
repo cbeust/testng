@@ -45,8 +45,8 @@ public @interface Test {
    *
    * <p>From another class, a value names a method of a static nested class with the binary name of
    * that class, for example {@code com.example.Outer$Inner.method}, also when the nested class
-   * inherits the method. {@link Class#getName()} returns that name. In a top-level subclass of the
-   * nested class, such a value names the method of the subclass.
+   * inherits the method. {@link Class#getName()} returns that name. In a subclass of the nested
+   * class, such a value names the method of the subclass.
    *
    * @return the value
    */
