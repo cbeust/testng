@@ -769,7 +769,7 @@ public class MethodHelper {
    * value names the method of the class of the dependant. {@code BaseTestMethod} qualifies an
    * unqualified value with the class that declares the method, which can be that nested class.
    */
-  private static boolean canBeNamedBy(
+  static boolean canBeNamedBy(
       String dependency, ITestNGMethod candidate, ITestNGMethod dependant) {
     if (!isOfAnotherNestedClass(candidate, dependant)) {
       return true;

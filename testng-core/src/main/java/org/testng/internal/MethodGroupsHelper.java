@@ -258,7 +258,8 @@ public class MethodGroupsHelper {
     }
     // Escapes $ in regexps as it is not meant for end - line matching, but inner class matches.
     Pattern pattern = getPattern(tm.replace("$", "\\$"));
-    List<ITestNGMethod> matches = matchMethodsNamed(pattern, tm.indexOf('.') != -1, allMethods);
+    List<ITestNGMethod> matches =
+        matchMethodsNamed(pattern, tm.indexOf('.') != -1, tm, method, allMethods);
     if (!matches.isEmpty()) {
       return matches;
     }
@@ -271,17 +272,25 @@ public class MethodGroupsHelper {
             ? method.getTestClass().getRealClass()
             : method.getRealClass();
     return matchMethodsNamed(
-        getPattern(clazz.getName() + tm.substring(lastIndex)), true, allMethods);
+        getPattern(clazz.getName() + tm.substring(lastIndex)), true, tm, method, allMethods);
   }
 
   /**
    * The methods of {@code allMethods} whose name the pattern matches: with a package prefix in the
    * value, the qualified name of each method; without it, the simple method name. This is what
-   * {@code MethodHelper.matchMethod} compares at run time.
+   * {@code MethodHelper.matchMethod} compares at run time. Only the methods the value may name take
+   * part, the same eligibility {@code MethodHelper.findDependedUponMethods} applies to its
+   * candidates: a method of another nested test class stays out unless the value spells the binary
+   * name of its class (GITHUB-141).
    */
   private static List<ITestNGMethod> matchMethodsNamed(
-      Pattern pattern, boolean usePackage, List<ITestNGMethod> allMethods) {
+      Pattern pattern,
+      boolean usePackage,
+      String dependency,
+      ITestNGMethod dependant,
+      List<ITestNGMethod> allMethods) {
     return allMethods.stream()
+        .filter(m -> MethodHelper.canBeNamedBy(dependency, m, dependant))
         .filter(
             m -> {
               String name =
