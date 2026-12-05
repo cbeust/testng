@@ -214,10 +214,11 @@ public class MethodGroupsHelper {
         // Add each method that this method depends on.
         String[] mdu = m.getMethodsDependedUpon();
         for (String tm : mdu) {
-          ITestNGMethod thisMethod = MethodGroupsHelper.findMethodNamed(tm, allMethods);
-          if (thisMethod != null && !runningMethods.containsKey(thisMethod)) {
-            runningMethods.put(thisMethod, thisMethod);
-            newMethods.put(thisMethod, thisMethod);
+          for (ITestNGMethod thisMethod : MethodGroupsHelper.findMethodsNamed(tm, m, allMethods)) {
+            if (!runningMethods.containsKey(thisMethod)) {
+              runningMethods.put(thisMethod, thisMethod);
+              newMethods.put(thisMethod, thisMethod);
+            }
           }
         }
       } // methods
@@ -233,12 +234,61 @@ public class MethodGroupsHelper {
     outGroups.addAll(runningGroups.keySet());
   }
 
-  private static @Nullable ITestNGMethod findMethodNamed(
-      String tm, List<ITestNGMethod> allMethods) {
+  /**
+   * Returns the methods that a {@code dependsOnMethods} value names, so that they join the group
+   * closure the way the value brings its methods into a run with no filter. An exact match on the
+   * qualified name wins. Otherwise the value is a regular expression, resolved the way {@link
+   * MethodHelper#findDependedUponMethods} resolves it at run time: with a package prefix it matches
+   * the qualified name, without it the simple method name, and a value that names no method gets a
+   * second chance with the class of the method that carries the dependency in place of the class it
+   * names.
+   *
+   * @param tm the {@code dependsOnMethods} value, as {@code method} spells it
+   * @param method the method that carries the dependency
+   * @param allMethods the methods of the {@code <test>} to search
+   */
+  private static List<ITestNGMethod> findMethodsNamed(
+      String tm, ITestNGMethod method, List<ITestNGMethod> allMethods) {
+    List<ITestNGMethod> exact =
+        allMethods.stream()
+            .filter(m -> m.getQualifiedName().equals(tm))
+            .collect(Collectors.toList());
+    if (!exact.isEmpty()) {
+      return exact;
+    }
+    // Escapes $ in regexps as it is not meant for end - line matching, but inner class matches.
+    Pattern pattern = getPattern(tm.replace("$", "\\$"));
+    List<ITestNGMethod> matches = matchMethodsNamed(pattern, tm.indexOf('.') != -1, allMethods);
+    if (!matches.isEmpty()) {
+      return matches;
+    }
+    int lastIndex = tm.lastIndexOf('.');
+    if (lastIndex == -1) {
+      return matches;
+    }
+    Class<?> clazz =
+        method.getTestClass() != null
+            ? method.getTestClass().getRealClass()
+            : method.getRealClass();
+    return matchMethodsNamed(
+        getPattern(clazz.getName() + tm.substring(lastIndex)), true, allMethods);
+  }
+
+  /**
+   * The methods of {@code allMethods} whose name the pattern matches: with a package prefix in the
+   * value, the qualified name of each method; without it, the simple method name. This is what
+   * {@code MethodHelper.matchMethod} compares at run time.
+   */
+  private static List<ITestNGMethod> matchMethodsNamed(
+      Pattern pattern, boolean usePackage, List<ITestNGMethod> allMethods) {
     return allMethods.stream()
-        .filter(m -> m.getQualifiedName().equals(tm))
-        .findFirst()
-        .orElse(null);
+        .filter(
+            m -> {
+              String name =
+                  usePackage ? m.getQualifiedName() : m.getConstructorOrMethod().getName();
+              return isMatch(pattern, name);
+            })
+        .collect(Collectors.toList());
   }
 
   /**
