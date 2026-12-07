@@ -3,15 +3,19 @@ package org.testng.internal;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * An object, usually a test method, that can name the test instance that it belongs to.
+ *
+ * <p>TestNG uses the id of the instance to group methods by instance.
+ */
 public interface IInstanceIdentity {
 
   /**
-   * The token {@link #getInstanceId(Object)} answers for a method that carries no instance.
+   * The value that {@link #getInstanceId(Object)} returns for a method that has no instance.
    *
-   * <p>Grouping by instance keys on the answer, and a map key that may be absent forces every such
-   * map to accept a null key and every caller to decide what an absent one means. One shared token
-   * keeps the key present and the grouping identical: every method without an instance lands in the
-   * same bucket, which is what a null key did.
+   * <p>Callers use the result as a map key, to group methods by instance. A {@code null} key would
+   * make each map accept {@code null}, and each caller decide what it means. This one shared value
+   * keeps the key present. All the methods without an instance go into the same group.
    */
   Object NO_INSTANCE =
       new Object() {
@@ -22,29 +26,36 @@ public interface IInstanceIdentity {
       };
 
   /**
-   * @return - A <code>{@link UUID}</code> that represents a unique id which is associated with
-   *     every test class object, or {@code null} when the implementation carries no instance.
+   * Returns the unique id of the test instance of this object.
+   *
+   * @return the id, or {@code null} when this object has no instance.
    */
   @Nullable
   UUID getInstanceId();
 
   /**
-   * @param object - The object to inspect.
-   * @return - <code>true</code> when the object carries an instance, that is when {@link
-   *     #getInstanceId(Object)} answers something other than {@link #NO_INSTANCE}.
+   * Tells if {@code object} has an instance, that is, if {@link #getInstanceId(Object)} returns
+   * something other than {@link #NO_INSTANCE}.
+   *
+   * <p>An object that is not an {@link IInstanceIdentity} always has an instance.
+   *
+   * @param object the object to check.
+   * @return {@code true} when the object has an instance.
    */
-  // Identity on purpose, never equals: getInstanceId answers the caller's own object when it is not
-  // identity aware, and TestNG does not own that object's equals. Asking it whether it equals the
-  // token would run user code that is free to answer yes.
+  // Compare with ==, not with equals(). For an object that is not an IInstanceIdentity,
+  // getInstanceId returns the object itself, and TestNG does not own its equals(). That user code
+  // could say that the object equals NO_INSTANCE.
   @SuppressWarnings("ReferenceEquality")
   static boolean carriesInstance(Object object) {
     return getInstanceId(object) != NO_INSTANCE;
   }
 
   /**
-   * @param object - The object to read an instance id from.
-   * @return - The object's instance id when it is identity aware, {@link #NO_INSTANCE} when it is
-   *     identity aware but carries no instance, and the object itself otherwise.
+   * Returns the id of the test instance of {@code object}, to group methods by instance.
+   *
+   * @param object the object to read the id from.
+   * @return for an {@link IInstanceIdentity}, the id of its instance, or {@link #NO_INSTANCE} when
+   *     it has none. For any other object, the object itself.
    */
   static Object getInstanceId(Object object) {
     if (object instanceof IInstanceIdentity) {

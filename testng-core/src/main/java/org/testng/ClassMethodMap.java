@@ -26,9 +26,11 @@ import org.testng.internal.XmlMethodSelector;
  */
 public class ClassMethodMap {
   private final Map<Object, Collection<ITestNGMethod>> classMap = new ConcurrentHashMap<>();
-  // The worker reads these two maps to decide if the @BeforeClass or @AfterClass methods of a test
-  // instance must run.
+  // The worker adds a test instance here when it starts the @BeforeClass methods of the instance.
+  // It also reads this map to decide if the @BeforeClass methods of a test instance must run.
   private final Map<ITestClass, Set<Object>> beforeClassMethods = new ConcurrentHashMap<>();
+  // The worker adds a test instance here when it starts the @AfterClass methods of the instance.
+  // It does not check this map before it runs them: removeAndCheckIfLast decides when they run.
   private final Map<ITestClass, Set<Object>> afterClassMethods = new ConcurrentHashMap<>();
 
   /**
@@ -89,16 +91,33 @@ public class ClassMethodMap {
   /**
    * Returns the test instances whose {@code @BeforeClass} methods the worker has started.
    *
-   * @return For each test class, the set of those test instances.
+   * <p>The worker adds a test instance to the set of its test class before the first test method of
+   * the instance. It does this before it calls the {@code IClassListener.onBeforeClass} listeners
+   * and the {@code @BeforeClass} methods. The sets that the worker creates compare test instances
+   * by identity, so two equal {@code @Factory} instances are two entries.
+   *
+   * <p>The worker also reads this map. It does not run the {@code @BeforeClass} methods of a test
+   * instance that is already in the set.
+   *
+   * @return The live map. For each test class, the set of those test instances.
    */
   public Map<ITestClass, Set<Object>> getInvokedBeforeClassMethods() {
     return beforeClassMethods;
   }
 
   /**
-   * Returns the sets that the worker reads before it runs the {@code @AfterClass} methods.
+   * Returns the test instances whose {@code @AfterClass} methods the worker has started.
    *
-   * @return For each test class, a set of test instances.
+   * <p>The worker adds a test instance to the set of its test class when the last test method of
+   * the instance ends. It does this before it calls the {@code IClassListener.onAfterClass}
+   * listeners and the {@code @AfterClass} methods. The sets that the worker creates compare test
+   * instances by identity, so two equal {@code @Factory} instances are two entries.
+   *
+   * <p>The worker does not check this map before it runs the {@code @AfterClass} methods. {@link
+   * #removeAndCheckIfLast(ITestNGMethod, Object)} decides when they run, so a change to this map
+   * does not stop them.
+   *
+   * @return The live map. For each test class, the set of those test instances.
    */
   public Map<ITestClass, Set<Object>> getInvokedAfterClassMethods() {
     return afterClassMethods;

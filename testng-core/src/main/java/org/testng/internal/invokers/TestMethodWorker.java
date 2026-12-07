@@ -5,7 +5,6 @@ import static org.testng.ListenerComparator.sort;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -198,14 +197,9 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     // Guarded by canInvokeBeforeClassMethods().
     Map<ITestClass, Set<Object>> invokedBeforeClassMethods =
         Objects.requireNonNull(m_classMethodMap).getInvokedBeforeClassMethods();
-    // Compare the test instances by identity, never with equals. Two @Factory instances can be
-    // equal and still be two test instances. Each one must run its own @BeforeClass methods.
-    // The lock is per instance, so the workers of other instances can add to this set at the
-    // same time.
+    // Each equal @Factory instance must run its own @BeforeClass methods. See newInstanceSet().
     Set<Object> instances =
-        invokedBeforeClassMethods.computeIfAbsent(
-            testClass,
-            key -> Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>())));
+        invokedBeforeClassMethods.computeIfAbsent(testClass, key -> newInstanceSet());
     Object instance = mi.getInstance();
     if (!instances.contains(instance)) {
       instances.add(instance);
@@ -228,7 +222,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     }
   }
 
-  /** Invoke the @AfterClass methods if not done already */
+  /** Invoke the @AfterClass methods if this test method is the last one of the instance */
   protected void invokeAfterClassMethods(ITestClass testClass, IMethodInstance mi) {
     // if no BeforeClass than return immediately
     // used for parallel case when BeforeClass were already invoked
@@ -236,48 +230,52 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       return;
     }
 
-    //
-    // Invoke after class methods if this test method is the last one
-    //
-    List<IMethodInstance> invokeInstances = new ArrayList<>();
-    ITestNGMethod tm = mi.getMethod();
-    boolean removalSuccessful = m_classMethodMap.removeAndCheckIfLast(tm, mi.getInstance());
-    if (!removalSuccessful) {
+    // Invoke the @AfterClass methods only if this test method is the last one.
+    if (!m_classMethodMap.removeAndCheckIfLast(mi.getMethod(), mi.getInstance())) {
       return;
     }
-    Map<ITestClass, Set<Object>> invokedAfterClassMethods =
-        m_classMethodMap.getInvokedAfterClassMethods();
-    Set<Object> instances =
-        invokedAfterClassMethods.computeIfAbsent(testClass, key -> new HashSet<>());
-    Object inst = mi.getInstance();
-    if (!instances.contains(inst)) {
-      invokeInstances.add(mi);
+
+    // Record the instance for code outside TestNG. The worker does not check this map before it
+    // runs the @AfterClass methods, so a change to the map cannot stop them.
+    Set<Object> afterClassInstances =
+        m_classMethodMap
+            .getInvokedAfterClassMethods()
+            .computeIfAbsent(testClass, key -> newInstanceSet());
+    try {
+      afterClassInstances.add(mi.getInstance());
+    } catch (UnsupportedOperationException ignored) {
+      // Code outside TestNG put a set here that does not support add, such as an unmodifiable
+      // set. The record is only for that code, so skip it and still run the @AfterClass methods.
     }
 
     if (RuntimeBehavior.useSymmetricListenerExecution()) {
-      invokeAfterClassConfigurations(testClass, invokeInstances);
+      invokeAfterClassConfigurations(testClass, mi);
       invokeListenersOnAfterClass(testClass, m_listeners);
     } else {
       invokeListenersOnAfterClass(testClass, m_listeners);
-      invokeAfterClassConfigurations(testClass, invokeInstances);
+      invokeAfterClassConfigurations(testClass, mi);
     }
   }
 
-  private void invokeAfterClassConfigurations(
-      ITestClass testClass, List<IMethodInstance> invokeInstances) {
-    for (IMethodInstance invokeInstance : invokeInstances) {
-      ConfigMethodArguments attributes =
-          new ConfigMethodArguments.Builder()
-              .forTestClass(testClass)
-              .forSuite(m_testContext.getSuite().getXmlSuite())
-              .usingParameters(m_parameters)
-              .usingInstance(invokeInstance.getInstance())
-              .usingConfigMethodsAs(
-                  ((ITestClassConfigInfo) testClass)
-                      .getInstanceAfterClassMethods(instanceIdOf(invokeInstance)))
-              .build();
-      m_configInvoker.invokeConfigurations(attributes);
-    }
+  private void invokeAfterClassConfigurations(ITestClass testClass, IMethodInstance mi) {
+    ConfigMethodArguments attributes =
+        new ConfigMethodArguments.Builder()
+            .forTestClass(testClass)
+            .forSuite(m_testContext.getSuite().getXmlSuite())
+            .usingParameters(m_parameters)
+            .usingInstance(mi.getInstance())
+            .usingConfigMethodsAs(
+                ((ITestClassConfigInfo) testClass).getInstanceAfterClassMethods(instanceIdOf(mi)))
+            .build();
+    m_configInvoker.invokeConfigurations(attributes);
+  }
+
+  // A set for the before-class or after-class map of ClassMethodMap. It compares the test instances
+  // by identity, never with equals: two @Factory instances can be equal and still be two test
+  // instances. It is synchronized because the lock is per instance, so the workers of other
+  // instances can add to the same set at the same time.
+  private static Set<Object> newInstanceSet() {
+    return Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
   }
 
   /**

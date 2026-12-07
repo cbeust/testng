@@ -8,21 +8,39 @@ import org.testng.ITestNGMethod;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlTest;
 
+/**
+ * A test class that only holds the methods, the instances and the tags that it gets. It finds
+ * nothing itself.
+ *
+ * <p>{@code org.testng.TestClass} extends it. TestNG also uses it for the test class of a
+ * {@code @Factory} method. A cloned test method gets one too, as the copy of its test class.
+ */
 public class NoOpTestClass implements ITestClass, IObject {
 
+  /** The class of the test, or {@code null} before {@link #setTestClass(Class)}. */
   protected @Nullable Class<?> m_testClass = null;
 
-  // Test methods
+  /** The {@code @BeforeClass} methods. */
   protected List<ITestNGMethod> m_beforeClassMethods = new ArrayList<>();
+  /** The {@code @BeforeMethod} methods. */
   protected List<ITestNGMethod> m_beforeTestMethods = new ArrayList<>();
+  /** The test methods. */
   protected ITestNGMethod[] m_testMethods = new ITestNGMethod[0];
+  /** The {@code @AfterClass} methods. */
   protected List<ITestNGMethod> m_afterClassMethods = new ArrayList<>();
+  /** The {@code @AfterMethod} methods. */
   protected List<ITestNGMethod> m_afterTestMethods = new ArrayList<>();
+  /** The {@code @BeforeSuite} methods. */
   protected List<ITestNGMethod> m_beforeSuiteMethods = new ArrayList<>();
+  /** The {@code @AfterSuite} methods. */
   protected List<ITestNGMethod> m_afterSuiteMethods = new ArrayList<>();
+  /** The {@code @BeforeTest} methods. */
   protected List<ITestNGMethod> m_beforeTestConfMethods = new ArrayList<>();
+  /** The {@code @AfterTest} methods. */
   protected List<ITestNGMethod> m_afterTestConfMethods = new ArrayList<>();
+  /** The {@code @BeforeGroups} methods. */
   protected ITestNGMethod[] m_beforeGroupsMethods = new ITestNGMethod[0];
+  /** The {@code @AfterGroups} methods. */
   protected List<ITestNGMethod> m_afterGroupsMethods = new ArrayList<>();
 
   private final IdentifiableObject[] m_instances;
@@ -31,6 +49,9 @@ public class NoOpTestClass implements ITestClass, IObject {
   private final @Nullable XmlTest m_xmlTest;
   private final @Nullable XmlClass m_xmlClass;
 
+  /**
+   * Creates an empty test class. Call {@link #setTestClass(Class)} before {@link #getRealClass()}.
+   */
   protected NoOpTestClass() {
     m_instances = new IdentifiableObject[0];
     m_instanceHashes = new long[0];
@@ -38,6 +59,13 @@ public class NoOpTestClass implements ITestClass, IObject {
     m_xmlClass = null;
   }
 
+  /**
+   * Creates a copy of {@code testClass}. The copy has the class, the configuration methods, the
+   * instances and the tags of {@code testClass}. It has no test methods.
+   *
+   * @param testClass the test class to copy. The copy reads its instances, and so creates them when
+   *     they do not exist yet.
+   */
   public NoOpTestClass(ITestClass testClass) {
     m_testClass = testClass.getRealClass();
     m_beforeSuiteMethods = List.of(testClass.getBeforeSuiteMethods());
@@ -56,39 +84,49 @@ public class NoOpTestClass implements ITestClass, IObject {
     m_xmlClass = testClass.getXmlClass();
   }
 
+  /**
+   * Replaces the {@code @BeforeMethod} methods.
+   *
+   * @param beforeTestMethods the new methods.
+   */
   public void setBeforeTestMethods(ITestNGMethod[] beforeTestMethods) {
     m_beforeTestMethods = List.of(beforeTestMethods);
   }
 
+  /**
+   * Replaces the {@code @AfterMethod} methods.
+   *
+   * @param afterTestMethods the new methods.
+   */
   public void setAfterTestMethod(ITestNGMethod[] afterTestMethods) {
     m_afterTestMethods = List.of(afterTestMethods);
   }
 
-  /** @return Returns the afterClassMethods. */
+  /** Returns the {@code @AfterClass} methods. */
   @Override
   public ITestNGMethod[] getAfterClassMethods() {
     return m_afterClassMethods.toArray(ITestNGMethod[]::new);
   }
 
-  /** @return Returns the afterTestMethods. */
+  /** Returns the {@code @AfterMethod} methods. */
   @Override
   public ITestNGMethod[] getAfterTestMethods() {
     return m_afterTestMethods.toArray(ITestNGMethod[]::new);
   }
 
-  /** @return Returns the beforeClassMethods. */
+  /** Returns the {@code @BeforeClass} methods. */
   @Override
   public ITestNGMethod[] getBeforeClassMethods() {
     return m_beforeClassMethods.toArray(ITestNGMethod[]::new);
   }
 
-  /** @return Returns the beforeTestMethods. */
+  /** Returns the {@code @BeforeMethod} methods. */
   @Override
   public ITestNGMethod[] getBeforeTestMethods() {
     return m_beforeTestMethods.toArray(ITestNGMethod[]::new);
   }
 
-  /** @return Returns the testMethods. */
+  /** Returns the test methods. */
   @Override
   public ITestNGMethod[] getTestMethods() {
     return m_testMethods;
@@ -114,13 +152,13 @@ public class NoOpTestClass implements ITestClass, IObject {
     return m_afterTestConfMethods.toArray(ITestNGMethod[]::new);
   }
 
-  /** @return all @Configuration methods that should be invoked before certain groups */
+  /** Returns the {@code @BeforeGroups} methods. */
   @Override
   public ITestNGMethod[] getBeforeGroupsMethods() {
     return m_beforeGroupsMethods;
   }
 
-  /** @return all @Configuration methods that should be invoked after certain groups */
+  /** Returns the {@code @AfterGroups} methods. */
   @Override
   public ITestNGMethod[] getAfterGroupsMethods() {
     return m_afterGroupsMethods.toArray(ITestNGMethod[]::new);
@@ -141,6 +179,7 @@ public class NoOpTestClass implements ITestClass, IObject {
   @Deprecated
   @Override
   public Object[] getInstances(boolean reuse) {
+    // This returns the IdentifiableObject wrappers, not the test instances (GITHUB-3675).
     return m_instances;
   }
 
@@ -171,6 +210,11 @@ public class NoOpTestClass implements ITestClass, IObject {
     return m_instances;
   }
 
+  /**
+   * Sets the class of the test.
+   *
+   * @param declaringClass the class.
+   */
   public void setTestClass(Class<?> declaringClass) {
     m_testClass = declaringClass;
   }

@@ -4,7 +4,8 @@ import org.testng.IConfigurationListener;
 import org.testng.ITestListener;
 
 /**
- * A convenient interface to use when implementing listeners.
+ * A listener for the results of both the test methods and the configuration methods. It joins
+ * {@link ITestListener} and {@link IConfigurationListener} in one interface.
  *
  * @author <a href='mailto:the_mindstorm@evolva.ro'>Alexandru Popescu</a>
  */
