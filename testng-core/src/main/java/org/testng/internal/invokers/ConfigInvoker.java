@@ -457,15 +457,22 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
                 arguments.getParametersIndex(),
                 arguments.getInvocationCount())) {
           log(3, "Skipping " + Utils.detailedMethodName(tm, true));
-          InvokedMethod invokedMethod = new InvokedMethod(System.currentTimeMillis(), testResult);
+          InvokedMethod invokedMethod =
+              m_configuration.alwaysRunListeners()
+                  ? new InvokedMethod(System.currentTimeMillis(), testResult)
+                  : null;
           // Set test result as 'SKIP' in 'beforeConfiguration' & 'beforeInvocation' if
           // config method is skip.
           testResult.setStatus(ITestResult.SKIP);
           testResult.setThrowable(ExceptionUtils.getExceptionDetails(m_testContext, inst));
           runConfigurationListeners(testResult, arguments.getTestMethod(), true /* before */);
-          runInvokedMethodListeners(BEFORE_INVOCATION, invokedMethod, testResult);
+          if (invokedMethod != null) {
+            runInvokedMethodListeners(BEFORE_INVOCATION, invokedMethod, testResult);
+          }
           testResult.setEndMillis(testResult.getStartMillis());
-          runInvokedMethodListeners(AFTER_INVOCATION, invokedMethod, testResult);
+          if (invokedMethod != null) {
+            runInvokedMethodListeners(AFTER_INVOCATION, invokedMethod, testResult);
+          }
           // A skipped setup marks what it would have set up, so the tests that need it are
           // skipped too. It is not a failure, though: the level flags that decide where a later
           // class looks for ignoreFailure move for a failure only.
