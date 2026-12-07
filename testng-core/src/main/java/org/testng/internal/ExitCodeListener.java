@@ -97,6 +97,12 @@ public class ExitCodeListener implements ITestListener, IReporter, IExecutionLis
   }
 
   @Override
+  public void onExecutionStart() {
+    // TestNG keeps this listener for all its runs. A passed test of an earlier run must not count.
+    hasPassedTests = false;
+  }
+
+  @Override
   public void onExecutionFinish() {
     if (failIfAllTestsSkipped
         && !hasPassedTests

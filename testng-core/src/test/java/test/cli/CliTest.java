@@ -33,6 +33,7 @@ import test.cli.github1517.TestClassWithConfigSkipSample;
 import test.cli.github2693.TestClassSample;
 import test.cli.github3672.PassedAndSkippedTestsSample;
 import test.cli.github3672.PassedTestAndSkippedConfigurationSample;
+import test.cli.github3672.SkippedTestSample;
 
 public class CliTest extends SimpleBaseTest {
   @BeforeMethod
@@ -97,6 +98,21 @@ public class CliTest extends SimpleBaseTest {
     return new Object[][] {
       {PassedAndSkippedTestsSample.class}, {PassedTestAndSkippedConfigurationSample.class}
     };
+  }
+
+  /**
+   * {@code TestNG} keeps one exit code listener for all its runs. A test that passed in an earlier
+   * run must not keep a later run from failing when TestNG skips every test of that run.
+   */
+  @Test(description = "GITHUB-3672")
+  public void ensureFailIfAllTestsSkippedIgnoresTheTestsOfAnEarlierRun() {
+    TestNG testng = create(PassedAndSkippedTestsSample.class);
+    testng.toggleFailureIfAllTestsWereSkipped(true);
+    testng.run();
+    testng.setTestClasses(new Class<?>[] {SkippedTestSample.class});
+    assertThatThrownBy(testng::run)
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("All tests were skipped. Nothing was run.");
   }
 
   @Test(description = "GITHUB-2761")
