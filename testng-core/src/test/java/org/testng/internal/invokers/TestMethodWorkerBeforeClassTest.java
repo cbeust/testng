@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.mockito.ArgumentCaptor;
 import org.testng.ClassMethodMap;
@@ -43,6 +44,9 @@ import org.testng.xml.XmlSuite;
  */
 public class TestMethodWorkerBeforeClassTest {
 
+  /** The longest time that the test waits for the thread of the second instance, at each step. */
+  private static final long WAIT_MILLIS = 10_000;
+
   @Test(description = "GITHUB-3666", timeOut = 30_000)
   public void theWorkerOfAnotherInstanceWaitsForTheMonitorOfTheSet() throws InterruptedException {
     Fixture fixture = new Fixture();
@@ -54,33 +58,60 @@ public class TestMethodWorkerBeforeClassTest {
     // Hold the monitor of the set. If the set is synchronized, the worker of the second instance
     // blocks on that monitor. If it is not, the worker adds the instance and ends.
     Thread second = new Thread(() -> fixture.start(1), "GITHUB-3666 second instance");
-    boolean blocked;
-    synchronized (instances) {
-      second.start();
-      blocked = waitUntilBlockedOn(second, instances);
-    }
-    second.join();
+    // A daemon thread does not keep the JVM alive if the cleanup below cannot end it.
+    second.setDaemon(true);
+    try {
+      boolean blocked;
+      synchronized (instances) {
+        second.start();
+        blocked = waitUntilBlockedOn(second, instances);
+      }
+      second.join(WAIT_MILLIS);
 
-    assertThat(blocked)
-        .as("the worker of the second instance waited for the monitor of the set")
-        .isTrue();
-    assertThat(instances).hasSize(2);
-    ArgumentCaptor<ConfigMethodArguments> arguments =
-        ArgumentCaptor.forClass(ConfigMethodArguments.class);
-    verify(fixture.configInvoker, times(2)).invokeConfigurations(arguments.capture());
-    // The two instances are equal, so compare them by identity.
-    assertThat(arguments.getAllValues().get(0).getInstance()).isSameAs(fixture.instances.get(0));
-    assertThat(arguments.getAllValues().get(1).getInstance()).isSameAs(fixture.instances.get(1));
+      assertThat(blocked)
+          .as("the worker of the second instance waited for the monitor of the set")
+          .isTrue();
+      assertThat(second.isAlive())
+          .as("the worker of the second instance ended within %d ms", WAIT_MILLIS)
+          .isFalse();
+      assertThat(instances).hasSize(2);
+      ArgumentCaptor<ConfigMethodArguments> arguments =
+          ArgumentCaptor.forClass(ConfigMethodArguments.class);
+      verify(fixture.configInvoker, times(2)).invokeConfigurations(arguments.capture());
+      // The two instances are equal, so compare them by identity.
+      assertThat(arguments.getAllValues().get(0).getInstance()).isSameAs(fixture.instances.get(0));
+      assertThat(arguments.getAllValues().get(1).getInstance()).isSameAs(fixture.instances.get(1));
+    } finally {
+      // The monitor is free here. If the thread still runs, interrupt it and wait for it to end.
+      if (second.isAlive()) {
+        second.interrupt();
+        second.join(WAIT_MILLIS);
+      }
+    }
   }
 
   /**
    * Waits until the thread blocks on the monitor, or ends.
    *
    * @return {@code true} when the thread blocks on the monitor, {@code false} when it ends first.
+   * @throws AssertionError when the thread does neither within {@link #WAIT_MILLIS}.
+   * @throws InterruptedException when the current thread is interrupted while it waits.
    */
-  private static boolean waitUntilBlockedOn(Thread thread, Object monitor) {
+  private static boolean waitUntilBlockedOn(Thread thread, Object monitor)
+      throws InterruptedException {
     ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MILLIS);
     while (true) {
+      if (Thread.interrupted()) {
+        throw new InterruptedException("interrupted while waiting for " + thread.getName());
+      }
+      if (System.nanoTime() - deadline > 0) {
+        throw new AssertionError(
+            thread.getName()
+                + " did not block on the monitor and did not end within "
+                + WAIT_MILLIS
+                + " ms");
+      }
       ThreadInfo info = threads.getThreadInfo(thread.getId());
       if (info == null || info.getThreadState() == Thread.State.TERMINATED) {
         return false;
