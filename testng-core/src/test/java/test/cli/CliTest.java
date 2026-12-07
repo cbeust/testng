@@ -14,11 +14,13 @@ import java.util.function.Consumer;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ITestResult;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.testng.internal.ExitCode;
 import org.testng.testhelper.CompiledCode;
 import org.testng.testhelper.JarCreator;
 import org.testng.testhelper.SimpleCompiler;
@@ -30,6 +32,9 @@ import test.cli.github1517.TestClassWithConfigFailureSample;
 import test.cli.github1517.TestClassWithConfigSkipAndFailureSample;
 import test.cli.github1517.TestClassWithConfigSkipSample;
 import test.cli.github2693.TestClassSample;
+import test.cli.github3672.PassedAndSkippedTestsSample;
+import test.cli.github3672.PassedTestAndSkippedConfigurationSample;
+import test.cli.github3672.SkippedTestSample;
 
 public class CliTest extends SimpleBaseTest {
   @BeforeMethod
@@ -79,6 +84,45 @@ public class CliTest extends SimpleBaseTest {
       {TestClassWithConfigSkipSample.class, 2},
       {TestClassWithConfigSkipAndFailureSample.class, 3}
     };
+  }
+
+  @Test(dataProvider = "runsWithAPassedTest", description = "GITHUB-3672")
+  public void ensureFailIfAllTestsSkippedAcceptsARunWithAPassedTest(Class<?> clazz) {
+    TestNG testng = create(clazz);
+    testng.toggleFailureIfAllTestsWereSkipped(true);
+    testng.run();
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.SKIPPED);
+  }
+
+  @DataProvider
+  public Object[][] runsWithAPassedTest() {
+    return new Object[][] {
+      {PassedAndSkippedTestsSample.class}, {PassedTestAndSkippedConfigurationSample.class}
+    };
+  }
+
+  /**
+   * {@code TestNG} keeps one exit code listener for all its runs. A test that passed in an earlier
+   * run must not keep a later run from failing when TestNG skips every test of that run.
+   *
+   * <p>The second run gets its suite from {@code setXmlSuites}. {@code setTestClasses} does not
+   * work here, because {@code run()} prepares the command line suites only once.
+   */
+  @Test(description = "GITHUB-3672")
+  public void ensureFailIfAllTestsSkippedIgnoresTheTestsOfAnEarlierRun() {
+    TestNG testng = create(PassedAndSkippedTestsSample.class);
+    testng.toggleFailureIfAllTestsWereSkipped(true);
+    TestListenerAdapter results = new TestListenerAdapter();
+    testng.addListener(results);
+    testng.run();
+    testng.setXmlSuites(
+        Collections.singletonList(createXmlSuite("Suite", "Test", SkippedTestSample.class)));
+    assertThatThrownBy(testng::run)
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("All tests were skipped. Nothing was run.");
+    assertThat(results.getSkippedTests())
+        .extracting(result -> result.getTestClass().getName())
+        .contains(SkippedTestSample.class.getName());
   }
 
   @Test(description = "GITHUB-2761")

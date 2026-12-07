@@ -130,6 +130,17 @@ public class RunFailureCommandLineTest {
     assertThat(output.stdout).doesNotContain("\tat org.testng");
   }
 
+  @Test(description = "GITHUB-3672")
+  public void runWithAPassedTestDoesNotFailWhenEverythingSkippedIsOn() throws IOException {
+    Output output =
+        capture(
+            "-failwheneverythingskipped",
+            "-testclass",
+            RunFailureSamples.PassedAndSkipped.class.getName());
+    assertThat(output.status).as("CLI stderr:%n%s", output.stderr).isEqualTo(2);
+    assertThat(output.stderr).doesNotContain("All tests were skipped. Nothing was run.");
+  }
+
   @DataProvider
   public Object[][] suiteVerbosity() {
     return new Object[][] {

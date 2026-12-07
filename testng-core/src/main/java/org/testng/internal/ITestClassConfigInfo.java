@@ -8,53 +8,74 @@ import org.jspecify.annotations.Nullable;
 import org.testng.ITestClass;
 import org.testng.ITestNGMethod;
 
+/** Gives the configuration methods of a test class, for each test instance of the class. */
 public interface ITestClassConfigInfo {
 
   /**
-   * get all before class config methods
+   * Returns the {@code @BeforeClass} methods of all the test instances.
    *
-   * @return all before class config methods
+   * @return the methods.
    */
   List<ITestNGMethod> getAllBeforeClassMethods();
 
+  /**
+   * Returns the {@code @AfterClass} methods of all the test instances.
+   *
+   * @return the methods.
+   */
   List<ITestNGMethod> getAllAfterClassMethods();
 
   /**
-   * Query the instance before class methods from config methods map.
+   * Returns the {@code @BeforeClass} methods of one test instance.
    *
-   * @param instanceId the per-instance id (UUID) of the test class instance
-   * @return All before class methods of instance
+   * @param instanceId the id of the instance.
+   * @return the methods, or an empty list when the instance has none.
    */
   List<ITestNGMethod> getInstanceBeforeClassMethods(@Nullable UUID instanceId);
 
+  /**
+   * Returns the {@code @AfterClass} methods of one test instance.
+   *
+   * @param instanceId the id of the instance.
+   * @return the methods, or an empty list when the instance has none.
+   */
   List<ITestNGMethod> getInstanceAfterClassMethods(@Nullable UUID instanceId);
 
   /**
-   * Returns the {@code @BeforeMethod} configurations bound to one instance.
+   * Returns the {@code @BeforeMethod} methods of one test instance.
    *
-   * <p>The default is an empty list and is not an index. Callers that need configurations must keep
-   * using {@link ITestClass#getBeforeTestMethods()} unless the implementation overrides this.
+   * <p>This default returns an empty list, which does not mean that the instance has none. A caller
+   * must use {@link ITestClass#getBeforeTestMethods()}, unless the implementation overrides this
+   * method.
    *
-   * @param instanceId the per-instance id of the test class instance
-   * @return the before-method configurations of that instance, or an empty list
+   * @param instanceId the id of the instance.
+   * @return the methods, or an empty list.
    */
   default List<ITestNGMethod> getInstanceBeforeTestMethods(@Nullable UUID instanceId) {
     return Collections.emptyList();
   }
 
   /**
-   * Returns the {@code @AfterMethod} configurations bound to one instance.
+   * Returns the {@code @AfterMethod} methods of one test instance.
    *
-   * <p>The default is an empty list and is not an index. Callers that need configurations must keep
-   * using {@link ITestClass#getAfterTestMethods()} unless the implementation overrides this.
+   * <p>This default returns an empty list, which does not mean that the instance has none. A caller
+   * must use {@link ITestClass#getAfterTestMethods()}, unless the implementation overrides this
+   * method.
    *
-   * @param instanceId the per-instance id of the test class instance
-   * @return the after-method configurations of that instance, or an empty list
+   * @param instanceId the id of the instance.
+   * @return the methods, or an empty list.
    */
   default List<ITestNGMethod> getInstanceAfterTestMethods(@Nullable UUID instanceId) {
     return Collections.emptyList();
   }
 
+  /**
+   * Returns the {@code @BeforeClass} methods of all the test instances of {@code tc}.
+   *
+   * @param tc the test class.
+   * @return the methods, or a new empty list when {@code tc} is not an {@link
+   *     ITestClassConfigInfo}.
+   */
   static List<ITestNGMethod> allBeforeClassMethods(ITestClass tc) {
     if (tc instanceof ITestClassConfigInfo) {
       return ((ITestClassConfigInfo) tc).getAllBeforeClassMethods();
@@ -62,6 +83,13 @@ public interface ITestClassConfigInfo {
     return new ArrayList<>();
   }
 
+  /**
+   * Returns the {@code @AfterClass} methods of all the test instances of {@code tc}.
+   *
+   * @param tc the test class.
+   * @return the methods, or a new empty list when {@code tc} is not an {@link
+   *     ITestClassConfigInfo}.
+   */
   static List<ITestNGMethod> allAfterClassMethods(ITestClass tc) {
     if (tc instanceof ITestClassConfigInfo) {
       return ((ITestClassConfigInfo) tc).getAllAfterClassMethods();

@@ -20,21 +20,22 @@ import org.testng.xml.XmlSuite;
  *   <li>As a test listener, it notes whether any test ran.
  *   <li>As a reporter, it reads the results of each {@code <test>}, and sets the bits of the {@link
  *       ExitCode}.
- *   <li>As an execution listener, it can fail a run that has a skip and no failure. See {@link
+ *   <li>As an execution listener, it can fail a run in which TestNG skips every test. See {@link
  *       #failIfAllTestsSkipped()}.
  * </ul>
  */
 public class ExitCodeListener implements ITestListener, IReporter, IExecutionListener {
   private volatile boolean hasTests = false;
   private final ExitCode status = new ExitCode();
+  private boolean hasPassedTests = false;
   private boolean failIfAllTestsSkipped = false;
 
   /**
-   * Makes {@link #onExecutionFinish()} throw a {@link TestNGException} when the exit status has
-   * only the skip bit. Then nothing failed, and at least one test or configuration method was
-   * skipped.
+   * Makes {@link #onExecutionFinish()} throw a {@link TestNGException} when TestNG skips every test
+   * and runs nothing. Then the exit status has only the skip bit, and no test passed.
    *
-   * <p>The run fails also when other tests passed, because a passed test sets no bit (GITHUB-3672).
+   * <p>The listener checks the passed tests too, because a passed test sets no bit of the exit
+   * status.
    */
   public void failIfAllTestsSkipped() {
     this.failIfAllTestsSkipped = true;
@@ -65,6 +66,7 @@ public class ExitCodeListener implements ITestListener, IReporter, IExecutionLis
       for (ISuiteResult suiteResult : suite.getResults().values()) {
         ITestContext context = suiteResult.getTestContext();
         status.computeAndUpdate(context);
+        hasPassedTests = hasPassedTests || context.getPassedTests().size() != 0;
       }
     }
   }
@@ -95,8 +97,16 @@ public class ExitCodeListener implements ITestListener, IReporter, IExecutionLis
   }
 
   @Override
+  public void onExecutionStart() {
+    // TestNG keeps this listener for all its runs. A passed test of an earlier run must not count.
+    hasPassedTests = false;
+  }
+
+  @Override
   public void onExecutionFinish() {
-    if (failIfAllTestsSkipped && (getStatus().getExitCode() == ExitCode.SKIPPED)) {
+    if (failIfAllTestsSkipped
+        && !hasPassedTests
+        && (getStatus().getExitCode() == ExitCode.SKIPPED)) {
       throw new TestNGException("All tests were skipped. Nothing was run.");
     }
   }
