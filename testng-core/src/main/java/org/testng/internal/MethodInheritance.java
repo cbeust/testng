@@ -26,30 +26,31 @@ import org.testng.internal.collections.Pair;
 public class MethodInheritance {
 
   /**
-   * Orders two methods by the class hierarchy. It does not follow the rules of {@link Comparator}
-   * (GITHUB-3674). A sort of many methods can throw an {@link IllegalArgumentException}.
+   * Orders methods by the depth of their class in the type hierarchy. A supertype comes before each
+   * of its subtypes, because its depth is smaller.
    *
-   * <ul>
-   *   <li>It returns -1 when the class of {@code o1} is the class of {@code o2}, or a superclass of
-   *       it. So for two methods of the same class, it returns -1 in both directions.
-   *   <li>It returns 1 when the class of {@code o1} is a subclass of the class of {@code o2}.
-   *   <li>It returns -2 when the classes are not related. That is also so in both directions.
-   * </ul>
+   * <p>Methods of the same class compare as equal, and so do methods of unrelated classes at the
+   * same depth. So this comparator follows the rules of {@link Comparator}, and a sort keeps the
+   * order of these methods.
    */
   private static final Comparator<ITestNGMethod> COMPARATOR =
-      (o1, o2) -> {
-        int result = -2;
-        Class<?> thisClass = o1.getRealClass();
-        Class<?> otherClass = o2.getRealClass();
-        if (thisClass.isAssignableFrom(otherClass)) {
-          result = -1;
-        } else if (otherClass.isAssignableFrom(thisClass)) {
-          result = 1;
-        } else if (o1.equals(o2)) {
-          result = 0;
-        }
-        return result;
-      };
+      Comparator.comparingInt(method -> depth(method.getRealClass()));
+
+  /**
+   * Returns the length of the longest chain of supertypes above {@code type}. A superclass and an
+   * interface both count as supertypes.
+   */
+  private static int depth(Class<?> type) {
+    int depth = 0;
+    Class<?> superclass = type.getSuperclass();
+    if (superclass != null) {
+      depth = depth(superclass) + 1;
+    }
+    for (Class<?> each : type.getInterfaces()) {
+      depth = Math.max(depth, depth(each) + 1);
+    }
+    return depth;
+  }
 
   /**
    * Returns the list of the first class in {@code map} that is {@code methodClass} or a superclass
