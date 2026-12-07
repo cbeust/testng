@@ -17,33 +17,24 @@ import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
 import org.testng.internal.collections.Pair;
 
+/**
+ * Makes the configuration methods of a class hierarchy run in the order of the hierarchy.
+ *
+ * <p>A before method of a base class runs before a before method of a subclass. An after method of
+ * a subclass runs before an after method of a base class.
+ */
 public class MethodInheritance {
 
   /**
-   * A Custom comparator that helps in {@link ITestNGMethod} ordering keeping in mind the class
-   * hierarchy. Here's how the comparator works: <br>
-   * Lets say we have two method objects o1 and o2. <br>
-   * o1 is associated with MyClass and o2 is associated with AnotherClass.
+   * Orders two methods by the class hierarchy. It does not follow the rules of {@link Comparator}
+   * (GITHUB-3674). A sort of many methods can throw an {@link IllegalArgumentException}.
    *
    * <ul>
-   *   <li>-1 is returned if MyClass is the parent of AnotherClass
-   *   <li>1 is returned if AnotherClass is the parent of MyClass
-   *   <li>0 is returned otherwise if MyClass and AnotherClass are the same i.e., both methods
-   *       belong to the same class.
+   *   <li>It returns -1 when the class of {@code o1} is the class of {@code o2}, or a superclass of
+   *       it. So for two methods of the same class, it returns -1 in both directions.
+   *   <li>It returns 1 when the class of {@code o1} is a subclass of the class of {@code o2}.
+   *   <li>It returns -2 when the classes are not related. That is also so in both directions.
    * </ul>
-   *
-   * Working of isAssignableFrom <br>
-   * Lets say we have : <br>
-   *
-   * <ol>
-   *   <li>interface Oven
-   *   <li>Microwave implements Oven
-   * </ol>
-   *
-   * <ol>
-   *   <li>microwave instanceof Oven : <b>returns true</b>
-   *   <li>Oven.class.isAssignableFrom(microwave.getClass()) : <b>returns true</b>
-   * </ol>
    */
   private static final Comparator<ITestNGMethod> COMPARATOR =
       (o1, o2) -> {
@@ -60,7 +51,10 @@ public class MethodInheritance {
         return result;
       };
 
-  /** Look in map for a class that is a superclass of methodClass */
+  /**
+   * Returns the list of the first class in {@code map} that is {@code methodClass} or a superclass
+   * of it, or {@code null} when there is none.
+   */
   private static @Nullable List<ITestNGMethod> findMethodListSuperClass(
       Map<Class<?>, List<ITestNGMethod>> map, Class<? extends ITestNGMethod> methodClass) {
     return map.entrySet().stream()
@@ -71,7 +65,10 @@ public class MethodInheritance {
         .orElse(null);
   }
 
-  /** Look in map for a class that is a subclass of methodClass */
+  /**
+   * Returns the first class in {@code map} that is {@code methodClass} or a subclass of it, or
+   * {@code null} when there is none.
+   */
   private static @Nullable Class<?> findSubClass(
       Map<Class<?>, List<ITestNGMethod>> map, Class<? extends ITestNGMethod> methodClass) {
     return map.keySet().stream()
@@ -82,22 +79,21 @@ public class MethodInheritance {
   }
 
   /**
-   * Fix the methodsDependedUpon to make sure that @Configuration methods respect inheritance
-   * (before methods are invoked in the order Base first and after methods are invoked in the order
-   * Child first)
+   * Adds dependencies between the configuration methods, so that they follow the class hierarchy.
    *
-   * @param methods the list of methods
-   * @param before true if we are handling a before method (meaning, the methods need to be sorted
-   *     base class first and subclass last). false otherwise (subclass methods first, base classes
-   *     last).
+   * <p>It adds a dependency only when the two methods have no dependency between them yet, direct
+   * or not. So the new dependencies do not close a cycle.
+   *
+   * @param methods the configuration methods of one kind.
+   * @param before {@code true} for before methods, which run from the base class to the subclass.
+   *     {@code false} for after methods, which run from the subclass to the base class.
    */
   public static void fixMethodInheritance(ITestNGMethod[] methods, boolean before) {
-    // Map of classes -> List of methods that belong to this class or same hierarchy
+    // For each class hierarchy, the methods of its classes. The key is the highest class of the
+    // hierarchy found so far.
     Map<Class<?>, List<ITestNGMethod>> map = new HashMap<>();
 
-    //
-    // Put the list of methods in their hierarchy buckets
-    //
+    // Put each method in the list of its class hierarchy.
     for (ITestNGMethod method : methods) {
       Class<? extends ITestNGMethod> methodClass = method.getRealClass();
       List<ITestNGMethod> l = findMethodListSuperClass(map, methodClass);
@@ -119,10 +115,10 @@ public class MethodInheritance {
       }
     }
 
-    // Collect candidate inheritance edges from a snapshot of the explicit graph, then apply
-    // them sequentially with cycle detection. Hierarchy buckets used to be processed with
-    // parallelStream while canReach read edges another bucket was mutating, so two independent
-    // hierarchies could each see a safe edge and together form a cycle.
+    // First collect the new dependencies of all the hierarchies. Then add them one at a time, and
+    // check each one for a cycle against the dependencies added before it. If a hierarchy added
+    // its dependencies while another one read them, the two could each see a safe dependency and
+    // together close a cycle.
     List<Pair<ITestNGMethod, ITestNGMethod>> candidates = new ArrayList<>();
     map.values().stream()
         .filter(l -> l.size() > 1)
@@ -137,9 +133,8 @@ public class MethodInheritance {
                   boolean upstreamHierarchy = hasUpstreamHierarchy(m1, m2);
                   boolean shouldConsider =
                       before ? notEffectivelyEqual && upstreamHierarchy : notEffectivelyEqual;
-                  // The explicit dependency graph decides whether a soft inheritance edge is
-                  // safe. Local groups / dependsOnGroups presence used to drop a valid
-                  // constraint when the child only had an unrelated groups= value.
+                  // Only an existing dependency, from dependsOnMethods or dependsOnGroups, stops
+                  // this one. The groups of a method do not stop it.
                   if (shouldConsider && !dependencyExists(m1, m2, methods)) {
                     candidates.add(Pair.of(m2, m1));
                   }
@@ -177,9 +172,9 @@ public class MethodInheritance {
   }
 
   /**
-   * True when {@code target} is already a (possibly transitive) hard predecessor of {@code from}
-   * through {@code dependsOnMethods} / {@code dependsOnGroups}. A direct-only check would miss a
-   * mixed chain and let an inheritance edge close a cycle (GITHUB-2432).
+   * Tells if {@code target} is a predecessor of {@code from}, direct or not, through {@code
+   * dependsOnMethods} or {@code dependsOnGroups}. A check of the direct predecessors only would
+   * miss a chain that mixes the two. A new dependency could then close a cycle (GITHUB-2432).
    */
   private static boolean canReach(
       ITestNGMethod from, ITestNGMethod target, ITestNGMethod[] methods) {
@@ -208,8 +203,8 @@ public class MethodInheritance {
       try {
         Collections.addAll(dependencies, MethodHelper.findDependedUponMethods(method, methods));
       } catch (TestNGException ignored) {
-        // Missing dependsOnMethods is reported by MethodHelper.sortMethods. Cycle detection
-        // must not replace that error by throwing from the inheritance walk.
+        // MethodHelper.sortMethods reports a dependsOnMethods value that names no method. Do not
+        // throw a different error here.
       }
     }
     for (String group : method.getGroupsDependedUpon()) {
@@ -230,8 +225,8 @@ public class MethodInheritance {
   }
 
   /**
-   * Given a list of methods belonging to the same class hierarchy, orders them from the base class
-   * to the child (if true) or from child to base class (if false)
+   * Sorts the methods of one class hierarchy. With {@code baseClassToChild}, the methods of the
+   * base class come first. Without it, the methods of the subclasses come first.
    */
   private static void sortMethodsByInheritance(
       List<ITestNGMethod> methods, boolean baseClassToChild) {

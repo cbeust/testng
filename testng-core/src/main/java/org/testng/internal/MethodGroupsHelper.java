@@ -22,15 +22,21 @@ import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.collections.Pair;
 
-/** Collections of helper methods to help deal with test methods */
+/** Helps to select the test methods and the configuration methods by group. */
 public class MethodGroupsHelper {
 
   private static final Map<String, Pattern> PATTERN_CACHE = new ConcurrentHashMap<>();
   private static final Map<Pair<String, String>, Boolean> MATCH_CACHE = new ConcurrentHashMap<>();
 
   /**
-   * Collect all the methods that belong to the included groups and exclude all the methods that
-   * belong to an excluded group.
+   * Puts each method in {@code outIncludedMethods} or in {@code outExcludedMethods}, by the
+   * selectors of {@code runInfo}, which apply the included and the excluded groups.
+   *
+   * <p>A configuration method with {@code alwaysRun = true} is included without these checks.
+   * Otherwise, a method is excluded when a {@code @Test} annotation disables it. For a
+   * configuration method, the {@code enabled} value of its own annotation does not count here. With
+   * {@code unique}, a method is excluded when a method with the same name in the same class
+   * hierarchy is included already.
    */
   static void collectMethodsByGroup(
       ITestNGMethod[] methods,
@@ -43,9 +49,6 @@ public class MethodGroupsHelper {
     for (ITestNGMethod tm : methods) {
       boolean in = false;
       Method m = tm.getConstructorOrMethod().requireMethod();
-      //
-      // @Test method
-      //
       if (forTests) {
         in =
             MethodGroupsHelper.includeMethod(
@@ -55,12 +58,7 @@ public class MethodGroupsHelper {
                 forTests,
                 unique,
                 outIncludedMethods);
-      }
-
-      //
-      // @Configuration method
-      //
-      else {
+      } else {
         IConfigurationAnnotation annotation =
             Objects.requireNonNull(
                 AnnotationHelper.findConfiguration(finder, m),
@@ -123,8 +121,14 @@ public class MethodGroupsHelper {
   }
 
   /**
-   * @return the map of groups and their corresponding methods from the extraction of <code>classes
-   *     </code>.
+   * Returns the {@code @BeforeGroups} or the {@code @AfterGroups} methods of {@code classes}, by
+   * group. A method is under each group that it runs before or after, and under each group that it
+   * belongs to.
+   *
+   * @param classes the test classes.
+   * @param before {@code true} for the {@code @BeforeGroups} methods, {@code false} for the
+   *     {@code @AfterGroups} methods.
+   * @return the methods, by group name.
    */
   public static Map<String, List<ITestNGMethod>> findGroupsMethods(
       Collection<ITestClass> classes, boolean before) {
@@ -139,9 +143,8 @@ public class MethodGroupsHelper {
         for (String group : groups) {
           List<ITestNGMethod> methodList = result.computeIfAbsent(group, k -> new ArrayList<>());
           // NOTE(cbeust, 2007/01/23)
-          // BeforeGroups/AfterGroups methods should only be invoked once.
-          // I should probably use a map instead of a list for a contains(), but
-          // this list should usually be fairly short
+          // TestNG runs each @BeforeGroups or @AfterGroups method once, so add it once. A set would
+          // make contains() faster, but this list is usually short.
           if (!methodList.contains(method)) {
             methodList.add(method);
           }
@@ -152,6 +155,26 @@ public class MethodGroupsHelper {
     return result;
   }
 
+  /**
+   * Finds the methods and the groups that {@code includedMethods} depend on, direct or not, through
+   * {@code dependsOnGroups} and {@code dependsOnMethods}.
+   *
+   * <p>The two kinds of value are not searched the same way:
+   *
+   * <ul>
+   *   <li>A {@code dependsOnGroups} value is a regular expression. It adds the methods of each
+   *       group that it matches.
+   *   <li>A {@code dependsOnMethods} value adds at most one method. That is the first method in
+   *       {@code allMethods} with exactly that qualified name. A regular expression adds no method
+   *       here (GITHUB-3679).
+   * </ul>
+   *
+   * @param includedMethods the methods to start from.
+   * @param allMethods the methods to search.
+   * @param includedGroups the groups to start from.
+   * @param outGroups receives the groups to start from, and each group that a method depends on.
+   * @param outMethods receives the methods to start from, and each method that they depend on.
+   */
   protected static void findGroupTransitiveClosure(
       List<ITestNGMethod> includedMethods,
       List<ITestNGMethod> allMethods,
@@ -170,15 +193,11 @@ public class MethodGroupsHelper {
     while (keepGoing) {
       for (ITestNGMethod m : includedMethods) {
 
-        //
-        // Depends on groups?
-        // Adds all included methods to runningMethods
-        //
+        // Add the methods of each group that this method depends on.
         String[] ig = m.getGroupsDependedUpon();
         for (String g : ig) {
           if (!runningGroups.containsKey(g)) {
-            // Found a new included group, add all the methods it contains to
-            // our outMethod closure
+            // A new group. Add its methods.
             runningGroups.put(g, g);
             ITestNGMethod[] im =
                 MethodGroupsHelper.findMethodsThatBelongToGroup(
@@ -192,10 +211,7 @@ public class MethodGroupsHelper {
           }
         } // groups
 
-        //
-        // Depends on methods?
-        // Adds all depended methods to runningMethods
-        //
+        // Add each method that this method depends on.
         String[] mdu = m.getMethodsDependedUpon();
         for (String tm : mdu) {
           ITestNGMethod thisMethod = MethodGroupsHelper.findMethodNamed(tm, allMethods);
@@ -206,9 +222,7 @@ public class MethodGroupsHelper {
         }
       } // methods
 
-      //
-      // Only keep going if new methods have been added
-      //
+      // Stop when this pass added no method.
       keepGoing = !newMethods.isEmpty();
       includedMethods = new ArrayList<>();
       includedMethods.addAll(newMethods.keySet());
@@ -228,15 +242,14 @@ public class MethodGroupsHelper {
   }
 
   /**
-   * Only used if a group is missing to flag an error on that method
+   * Returns the methods that belong to a group that {@code groupRegexp} matches. When there is
+   * none, {@code method} records {@code groupRegexp} as its missing group, so that TestNG can
+   * report the error on it.
    *
-   * @param method if no group is found, group regex is set as this method's missing group
-   * @param methods list of methods to search
-   * @param groupRegexp regex representing the group
-   * @return all the methods that belong to the group specified by the regular expression
-   *     groupRegExp. methods[] is the list of all the methods we are choosing from and method is
-   *     the method that owns the dependsOnGroups statement (only used if a group is missing to flag
-   *     an error on that method).
+   * @param method the method that has the {@code dependsOnGroups} value.
+   * @param methods the methods to search.
+   * @param groupRegexp the regular expression for the group. It must match the whole group name.
+   * @return the methods, or an empty array.
    */
   public static ITestNGMethod[] findMethodsThatBelongToGroup(
       ITestNGMethod method, ITestNGMethod[] methods, String groupRegexp) {
@@ -250,10 +263,11 @@ public class MethodGroupsHelper {
   }
 
   /**
-   * @param methods list of methods to search
-   * @param groupRegexp regex representing the group
-   * @return all the methods that belong to the group specified by the regular expression
-   *     groupRegExp. methods[] is the list of all the methods we are choosing from.
+   * Returns the methods that belong to a group that {@code groupRegexp} matches.
+   *
+   * @param methods the methods to search.
+   * @param groupRegexp the regular expression for the group. It must match the whole group name.
+   * @return the methods, or an empty array.
    */
   protected static ITestNGMethod[] findMethodsThatBelongToGroup(
       ITestNGMethod[] methods, String groupRegexp) {
@@ -264,10 +278,12 @@ public class MethodGroupsHelper {
   }
 
   /**
-   * @param groupRegexp regex representing the group, as {@code dependsOnGroups} spells it
-   * @return whether {@code method} belongs to a group the expression matches. This is the
-   *     membership test {@link #findMethodsThatBelongToGroup(ITestNGMethod[], String)} filters on,
-   *     for a caller that needs to ask it of a single method.
+   * Tells if {@code method} belongs to a group that {@code groupRegexp} matches. {@link
+   * #findMethodsThatBelongToGroup(ITestNGMethod[], String)} uses the same check on each method.
+   *
+   * @param method the method.
+   * @param groupRegexp the regular expression for the group, as {@code dependsOnGroups} gives it.
+   * @return {@code true} when the method belongs to such a group.
    */
   protected static boolean belongsToGroup(ITestNGMethod method, String groupRegexp) {
     return belongsToGroup(method, getPattern(groupRegexp));

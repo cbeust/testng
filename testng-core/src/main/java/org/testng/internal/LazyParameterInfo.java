@@ -5,15 +5,13 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IFactoryInstance;
 
 /**
- * A lazy, memoizing {@link IParameterInfo} used by constructor based {@code @Factory} methods when
- * lazy instantiation is enabled. The backing test-class instance is not created up-front (during
- * test collection); instead it is instantiated on the first call to {@link #getInstance()} — which
- * happens on the worker thread, right before the instance's first configuration/test method runs —
- * and memoized for every subsequent access.
+ * Holds a test instance that a lazy {@code @Factory} on a constructor creates.
  *
- * <p>The target class, index and parameters are all known without instantiating the instance, so
- * setup-time code paths (class discovery, method binding, dependency resolution) can operate purely
- * on this metadata and leave construction for run time.
+ * <p>TestNG creates the instance at the first call of {@link #getInstance()}, and returns the same
+ * instance after that. When the constructor throws, {@link #getInstance()} returns {@code null}
+ * from then on, and {@link #getInstantiationFailure()} returns the failure. The class, the index
+ * and the parameters are known before the instance exists. So the code that prepares the run can
+ * read them, and does not create the instance too early.
  */
 public class LazyParameterInfo implements IParameterInfo {
 
@@ -26,6 +24,14 @@ public class LazyParameterInfo implements IParameterInfo {
   private volatile @Nullable Object instance;
   private volatile @Nullable Throwable failure;
 
+  /**
+   * Keeps the code that creates the test instance, and does not run it yet. The first call of
+   * {@link #getInstance()} runs it.
+   *
+   * @param factoryInstance the factory data of the instance.
+   * @param targetClass the class of the instance.
+   * @param creator the code that creates the instance.
+   */
   public LazyParameterInfo(
       FactoryInstance factoryInstance, Class<?> targetClass, Supplier<Object> creator) {
     this.factoryInstance = factoryInstance;
@@ -52,10 +58,9 @@ public class LazyParameterInfo implements IParameterInfo {
         }
       }
     }
-    // A construction failure is memoized and surfaced through getInstantiationFailure() rather
-    // than thrown here: throwing on every access would make it impossible to build the (localized)
-    // skip result for this instance without re-triggering the failure. On failure this simply
-    // reports "no instance".
+    // Keep a failure of the constructor, and report it through getInstantiationFailure(). Do not
+    // throw it here. If each call threw, TestNG could not build the skip result for this instance
+    // without running into the failure again. After a failure, this method returns null.
     return instance;
   }
 

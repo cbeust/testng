@@ -8,7 +8,15 @@ import java.util.UUID;
 import org.testng.IFactoryInstance;
 import org.testng.ITestNGMethod;
 
+/**
+ * The orders in which TestNG can sort the test methods.
+ *
+ * <p>The system property {@code testng.order} selects one, with the value {@code methods}, {@code
+ * instances} or {@code none}. The case of the value does not matter. Any other value, or no value,
+ * selects {@link #INSTANCES}.
+ */
 public enum MethodSorting implements Comparator<ITestNGMethod> {
+  /** Sorts by the name of the method. */
   METHOD_NAMES("methods") {
     @Override
     public int compare(ITestNGMethod o1, ITestNGMethod o2) {
@@ -22,6 +30,18 @@ public enum MethodSorting implements Comparator<ITestNGMethod> {
       return "Method_Names";
     }
   },
+  /**
+   * Sorts by these keys, in this order:
+   *
+   * <ol>
+   *   <li>the priority.
+   *   <li>the name of the class.
+   *   <li>the name of the method.
+   *   <li>the text of the method.
+   *   <li>the factory parameters.
+   *   <li>the instance.
+   * </ol>
+   */
   INSTANCES("instances") {
     @Override
     public int compare(ITestNGMethod o1, ITestNGMethod o2) {
@@ -33,8 +53,9 @@ public enum MethodSorting implements Comparator<ITestNGMethod> {
       return "Instance_Names";
     }
   },
+  /** Keeps the order. Each comparison returns 0. */
   NONE("none") {
-    // Comparator fixes the signature, and NONE compares nothing.
+    // The Comparator interface sets the parameters, and NONE does not read them.
     @Override
     @SuppressWarnings("unused")
     public int compare(ITestNGMethod o1, ITestNGMethod o2) {
@@ -48,24 +69,23 @@ public enum MethodSorting implements Comparator<ITestNGMethod> {
   };
 
   /**
-   * The leading key of every ordering that honours a priority: the lower value comes first.
+   * Sorts by priority, the lowest first. Each order that uses the priority compares it first.
    *
-   * <p>It is shared rather than restated because {@link
-   * org.testng.internal.MethodHelper#collectAndOrderMethods} composes it in front of whichever
-   * ordering is in force when it collects configuration methods, so that a configuration priority
-   * counts under {@link #METHOD_NAMES} and {@link #NONE} too.
+   * <p>{@link org.testng.internal.MethodHelper#collectAndOrderMethods} also puts it in front of the
+   * order that it uses for configuration methods. So the priority of a configuration method counts
+   * with {@link #METHOD_NAMES} and {@link #NONE} too.
    */
   static final Comparator<ITestNGMethod> BY_PRIORITY =
       Comparator.comparingInt(ITestNGMethod::getPriority);
 
   /**
-   * The order {@link #INSTANCES} applies, held once rather than rebuilt on every comparison: a
-   * comparator chain allocates one wrapper per stage, and a sort asks for one comparison per pair.
+   * The order of {@link #INSTANCES}. It is built once, and not at each comparison, because each
+   * step of a comparator chain creates an object.
    *
-   * <p>It lives on the enum rather than inside the {@code INSTANCES} body because a constant body
-   * is an anonymous class, which cannot hold a static member before Java 16. Only {@link
-   * #compare(ITestNGMethod, ITestNGMethod)} reads it, so the constants being initialised before the
-   * static fields does not matter.
+   * <p>The field is on the enum, and not in the body of {@code INSTANCES}. The body of a constant
+   * is an anonymous class, and an anonymous class cannot hold a static member before Java 16. The
+   * constants are initialized before this field. That does not matter, because only {@link
+   * #compare(ITestNGMethod, ITestNGMethod)} reads it.
    */
   private static final Comparator<ITestNGMethod> BY_INSTANCE =
       BY_PRIORITY
@@ -82,14 +102,13 @@ public enum MethodSorting implements Comparator<ITestNGMethod> {
           .thenComparing(MethodSorting::objectEquality);
 
   private static int objectEquality(ITestNGMethod a, ITestNGMethod b) {
-    // Use the method's own per-instance id rather than its (possibly lazy) instance, so that
-    // sorting never forces a lazy @Factory instance to be created during collection.
+    // Use the instance id of the method, not its instance. So the sort does not create a lazy
+    // @Factory instance.
     Object one = IInstanceIdentity.getInstanceId(a);
     Object two = IInstanceIdentity.getInstanceId(b);
-    // getInstanceId answers the UUID for an identity aware method and the method itself
-    // otherwise, so the test belongs on what came back. Testing the inputs for
-    // IInstanceIdentity, as this did, could never hold: a UUID is not one, and a method that
-    // is one never reaches this branch as itself.
+    // getInstanceId returns a UUID for an IInstanceIdentity method that has an instance. For any
+    // other method, it returns NO_INSTANCE or the method itself. So check the type of the result,
+    // not the type of the method.
     if (one instanceof UUID && two instanceof UUID) {
       return ((UUID) one).compareTo((UUID) two);
     }
@@ -102,6 +121,11 @@ public enum MethodSorting implements Comparator<ITestNGMethod> {
 
   private final String value;
 
+  /**
+   * Returns the order that the system property {@code testng.order} selects.
+   *
+   * @return the order.
+   */
   public static Comparator<ITestNGMethod> basedOn() {
     String text = RuntimeBehavior.orderMethodsBasedOn();
     return MethodSorting.parse(text);
