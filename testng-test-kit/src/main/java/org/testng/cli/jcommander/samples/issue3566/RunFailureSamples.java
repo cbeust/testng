@@ -23,4 +23,14 @@ public class RunFailureSamples {
       throw new SkipException("skip");
     }
   }
+
+  public static class PassedAndSkipped {
+    @Test
+    public void passes() {}
+
+    @Test
+    public void skips() {
+      throw new SkipException("skip");
+    }
+  }
 }
