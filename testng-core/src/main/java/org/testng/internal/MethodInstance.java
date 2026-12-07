@@ -1,9 +1,11 @@
 package org.testng.internal;
 
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.testng.IMethodInstance;
 import org.testng.ITestClass;
@@ -48,20 +50,32 @@ public class MethodInstance implements IMethodInstance {
   }
 
   /**
-   * Sorts the methods of one {@code <test>} in the order of the XML file.
+   * Compares two methods of one {@code <test>} by the order of the XML file. TestNG does not sort
+   * with this comparator. {@code PreserveOrderMethodInterceptor} sorts with {@link
+   * #byXmlOrder(List)}, which follows the rules of {@link Comparator}.
    *
    * <ul>
-   *   <li>Methods of different classes follow the order of their {@code <class>} tags.
-   *   <li>Methods of one class follow the order of their {@code <include>} tags. A method with no
-   *       {@code <include>} tag of its own name compares as equal to the others. A method that a
-   *       regular expression in an {@code <include>} tag selects is such a method. Such a method
-   *       breaks the rules of {@link Comparator} (GITHUB-3676).
+   *   <li>Methods of different classes follow the index of their {@code <class>} tags.
+   *   <li>Methods of one class follow the index of their {@code <include>} tags. A method follows
+   *       the tag with its name. With no such tag, it follows the first tag that selects it as a
+   *       regular expression. A method that no tag selects compares as equal to the other methods
+   *       of its class.
    *   <li>A method of a class with no {@code <class>} tag, for example a class that a
    *       {@code @Factory} created, comes after the others.
+   *   <li>Methods of different {@code <test>} tags compare as equal.
    * </ul>
    *
-   * <p>Methods of different {@code <test>} tags compare as equal. When one list holds the methods
-   * of more than one {@code <test>} tag, that also breaks the rules of {@link Comparator}.
+   * <p>This comparator compares two methods only, so it breaks the rules of {@link Comparator} in
+   * these cases:
+   *
+   * <ul>
+   *   <li>A class has methods that an {@code <include>} tag selects and methods that no tag
+   *       selects. A {@code dependsOnGroups} value can add such a method to the run.
+   *   <li>Two classes have the same index, and the {@code <include>} tags of one of them have
+   *       different indices. An {@code XmlClass} that the Java API creates without an index has
+   *       index zero, and the classes of a {@code <package>} start at zero too.
+   *   <li>The methods belong to more than one {@code <test>} tag.
+   * </ul>
    */
   public static final Comparator<IMethodInstance> SORT_BY_INDEX =
       new Comparator<>() {
@@ -114,33 +128,112 @@ public class MethodInstance implements IMethodInstance {
 
           return result;
         }
-
-        private @Nullable XmlInclude findXmlInclude(
-            List<XmlInclude> includedMethods, String methodName) {
-          for (XmlInclude xi : includedMethods) {
-            if (xi.getName().equals(methodName)) {
-              return xi;
-            }
-          }
-          // A method that only a regular expression selects follows the first tag that selects
-          // it. TestClass.selects reads the tags the same way.
-          for (XmlInclude xi : includedMethods) {
-            if (selects(xi, methodName)) {
-              return xi;
-            }
-          }
-          return null;
-        }
-
-        private boolean selects(XmlInclude include, String methodName) {
-          try {
-            return Pattern.compile(XmlMethodSelector.asRegexp(include.getName()))
-                .matcher(methodName)
-                .matches();
-          } catch (PatternSyntaxException e) {
-            // A name that is not a valid regular expression selects no method here.
-            return false;
-          }
-        }
       };
+
+  /**
+   * Returns a comparator that sorts {@code methods} in the order of the XML file. {@code
+   * PreserveOrderMethodInterceptor} sorts the methods of each {@code <test>} with it.
+   *
+   * <ul>
+   *   <li>Methods of different classes follow the index of their {@code <class>} tags. Classes with
+   *       the same index keep the order of their first method in {@code methods}. An {@code
+   *       XmlClass} that the Java API creates without an index has index zero, and the classes of a
+   *       {@code <package>} start at zero too.
+   *   <li>Methods of one class follow the index of their {@code <include>} tags. A method follows
+   *       the tag with its name. With no such tag, it follows the first tag that selects it as a
+   *       regular expression. A method that no tag selects, for example a method that a {@code
+   *       dependsOnGroups} value adds to the run, comes after the methods that the tags select.
+   *   <li>Methods of a class with no {@code <class>} tag, for example a class that a
+   *       {@code @Factory} created, come after the others.
+   *   <li>Methods of different {@code <test>} tags keep the order of their first method in {@code
+   *       methods}.
+   * </ul>
+   *
+   * <p>A stable sort, such as {@link List#sort(Comparator)}, keeps the methods that this order does
+   * not separate in their order in {@code methods}. The comparator follows the rules of {@link
+   * Comparator}. It looks up the tags of each method once, when this method creates it, so it
+   * compares only the methods of {@code methods}.
+   *
+   * @param methods the methods to sort.
+   * @return a comparator for the methods of {@code methods}.
+   */
+  public static Comparator<IMethodInstance> byXmlOrder(List<? extends IMethodInstance> methods) {
+    // The key of a method: the order of its <test>, 1 when its class has no <class> tag, the index
+    // of the <class> tag, the order of the class among the classes with that index, and the
+    // position of its <include> tag.
+    Map<String, Integer> tests = new HashMap<>();
+    Map<String, Integer> classes = new HashMap<>();
+    IdentityHashMap<IMethodInstance, int[]> keys = new IdentityHashMap<>();
+    for (IMethodInstance each : methods) {
+      ITestClass testClass = Utils.requireTestClassOf(each.getMethod());
+      XmlTest xmlTest = testClass.getXmlTest();
+      String testName = String.valueOf(xmlTest == null ? null : xmlTest.getName());
+      Integer test = tests.get(testName);
+      if (test == null) {
+        test = tests.size();
+        tests.put(testName, test);
+      }
+      XmlClass xmlClass = testClass.getXmlClass();
+      // All the classes with no <class> tag of one <test> share one key, so they keep their order.
+      String className = test + ":" + (xmlClass == null ? "" : "class " + xmlClass.getName());
+      Integer order = classes.get(className);
+      if (order == null) {
+        order = classes.size();
+        classes.put(className, order);
+      }
+      int[] key =
+          xmlClass == null
+              ? new int[] {test, 1, 0, order, 0}
+              : new int[] {
+                test,
+                0,
+                xmlClass.getIndex(),
+                order,
+                includePosition(xmlClass.getIncludedMethods(), each.getMethod().getMethodName())
+              };
+      keys.put(each, key);
+    }
+    return (o1, o2) -> Arrays.compare(keyOf(keys, o1), keyOf(keys, o2));
+  }
+
+  private static int[] keyOf(IdentityHashMap<IMethodInstance, int[]> keys, IMethodInstance method) {
+    int[] key = keys.get(method);
+    if (key == null) {
+      throw new IllegalArgumentException(
+          method + " is not one of the methods that this comparator was created for");
+    }
+    return key;
+  }
+
+  /**
+   * Returns the index of the {@code <include>} tag that selects the method, 0 when the class has no
+   * {@code <include>} tag, or {@link Integer#MAX_VALUE} when no tag selects the method.
+   */
+  private static int includePosition(List<XmlInclude> includedMethods, String methodName) {
+    if (includedMethods.isEmpty()) {
+      return 0;
+    }
+    XmlInclude include = findXmlInclude(includedMethods, methodName);
+    return include == null ? Integer.MAX_VALUE : include.getIndex();
+  }
+
+  /**
+   * Returns the {@code <include>} tag with the name of the method. With no such tag, returns the
+   * first tag that selects the method as a regular expression, or {@code null} when no tag selects
+   * it. {@code TestClass} also gives the tag with the name of the method precedence.
+   */
+  private static @Nullable XmlInclude findXmlInclude(
+      List<XmlInclude> includedMethods, String methodName) {
+    for (XmlInclude xi : includedMethods) {
+      if (xi.getName().equals(methodName)) {
+        return xi;
+      }
+    }
+    for (XmlInclude xi : includedMethods) {
+      if (XmlMethodSelector.selects(xi.getName(), methodName)) {
+        return xi;
+      }
+    }
+    return null;
+  }
 }

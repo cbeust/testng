@@ -7,8 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 import org.jspecify.annotations.Nullable;
 import org.testng.collections.Objects;
 import org.testng.internal.ConfigurationMethod;
@@ -393,15 +391,8 @@ class TestClass extends NoOpTestClass implements ITestClass, ITestClassConfigInf
    */
   private static boolean selects(List<XmlInclude> includes, String methodName) {
     for (XmlInclude include : includes) {
-      try {
-        if (Pattern.compile(XmlMethodSelector.asRegexp(include.getName()))
-            .matcher(methodName)
-            .matches()) {
-          return true;
-        }
-      } catch (PatternSyntaxException e) {
-        // Do not report the bad pattern here. XmlMethodSelector compiles the same name and warns
-        // about it.
+      if (XmlMethodSelector.selects(include.getName(), methodName)) {
+        return true;
       }
     }
     return false;
