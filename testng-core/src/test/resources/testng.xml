@@ -209,6 +209,7 @@
       <class name="org.testng.listeners.issue107.Issue107Test"/>
       <class name="org.testng.configuration.test111.Test1" />
       <class name="org.testng.preserveorder.TestNG173Test" />
+      <class name="org.testng.preserveorder.issue3676.IssueTest"/>
       <class name="org.testng.listeners.ordering.ListenerInvocationDefaultBehaviorTest"/>
       <class name="org.testng.listeners.ordering.ListenerInvocationListenerInvocationDisabledBehaviorTest"/>
       <class name="org.testng.listeners.github551.Test551"/>

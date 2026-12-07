@@ -2,6 +2,8 @@ package org.testng.internal;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.jspecify.annotations.Nullable;
 import org.testng.IMethodInstance;
 import org.testng.ITestClass;
@@ -120,7 +122,25 @@ public class MethodInstance implements IMethodInstance {
               return xi;
             }
           }
+          // A method that only a regular expression selects follows the first tag that selects
+          // it. TestClass.selects reads the tags the same way.
+          for (XmlInclude xi : includedMethods) {
+            if (selects(xi, methodName)) {
+              return xi;
+            }
+          }
           return null;
+        }
+
+        private boolean selects(XmlInclude include, String methodName) {
+          try {
+            return Pattern.compile(XmlMethodSelector.asRegexp(include.getName()))
+                .matcher(methodName)
+                .matches();
+          } catch (PatternSyntaxException e) {
+            // A name that is not a valid regular expression selects no method here.
+            return false;
+          }
         }
       };
 }
