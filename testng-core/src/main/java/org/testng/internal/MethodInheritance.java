@@ -26,29 +26,27 @@ import org.testng.internal.collections.Pair;
 public class MethodInheritance {
 
   /**
-   * Orders methods by the depth of their class in the type hierarchy. A supertype comes before each
-   * of its subtypes, because its depth is smaller.
-   *
-   * <p>Methods of the same class compare as equal, and so do methods of unrelated classes at the
-   * same depth. So this comparator follows the rules of {@link Comparator}, and a sort keeps the
-   * order of these methods.
-   */
-  private static final Comparator<ITestNGMethod> COMPARATOR =
-      Comparator.comparingInt(method -> depth(method.getRealClass()));
-
-  /**
    * Returns the length of the longest chain of supertypes above {@code type}. A superclass and an
    * interface both count as supertypes.
+   *
+   * <p>{@code depths} keeps the depth of each type that this method has measured. Without it, a
+   * type that several chains share is measured once for each chain, and the number of chains can
+   * grow exponentially with the number of interfaces.
    */
-  private static int depth(Class<?> type) {
+  private static int depth(Class<?> type, Map<Class<?>, Integer> depths) {
+    Integer known = depths.get(type);
+    if (known != null) {
+      return known;
+    }
     int depth = 0;
     Class<?> superclass = type.getSuperclass();
     if (superclass != null) {
-      depth = depth(superclass) + 1;
+      depth = depth(superclass, depths) + 1;
     }
     for (Class<?> each : type.getInterfaces()) {
-      depth = Math.max(depth, depth(each) + 1);
+      depth = Math.max(depth, depth(each, depths) + 1);
     }
+    depths.put(type, depth);
     return depth;
   }
 
@@ -231,9 +229,14 @@ public class MethodInheritance {
    */
   private static void sortMethodsByInheritance(
       List<ITestNGMethod> methods, boolean baseClassToChild) {
-    methods.sort(COMPARATOR);
-    if (!baseClassToChild) {
-      Collections.reverse(methods);
-    }
+    // Orders the methods by the depth of their class in the type hierarchy. A supertype has a
+    // smaller depth than each of its subtypes. Methods of the same class compare as equal, and so
+    // do methods of unrelated classes at the same depth, such as two subclasses of one class. So
+    // this comparator follows the rules of Comparator, and the sort keeps the order of these
+    // methods in both directions.
+    Map<Class<?>, Integer> depths = new HashMap<>();
+    Comparator<ITestNGMethod> byDepth =
+        Comparator.comparingInt(method -> depth(method.getRealClass(), depths));
+    methods.sort(baseClassToChild ? byDepth : byDepth.reversed());
   }
 }
