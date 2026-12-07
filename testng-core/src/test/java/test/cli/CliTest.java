@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ITestResult;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.BeforeMethod;
@@ -103,16 +104,25 @@ public class CliTest extends SimpleBaseTest {
   /**
    * {@code TestNG} keeps one exit code listener for all its runs. A test that passed in an earlier
    * run must not keep a later run from failing when TestNG skips every test of that run.
+   *
+   * <p>The second run gets its suite from {@code setXmlSuites}. {@code setTestClasses} does not
+   * work here, because {@code run()} prepares the command line suites only once.
    */
   @Test(description = "GITHUB-3672")
   public void ensureFailIfAllTestsSkippedIgnoresTheTestsOfAnEarlierRun() {
     TestNG testng = create(PassedAndSkippedTestsSample.class);
     testng.toggleFailureIfAllTestsWereSkipped(true);
+    TestListenerAdapter results = new TestListenerAdapter();
+    testng.addListener(results);
     testng.run();
-    testng.setTestClasses(new Class<?>[] {SkippedTestSample.class});
+    testng.setXmlSuites(
+        Collections.singletonList(createXmlSuite("Suite", "Test", SkippedTestSample.class)));
     assertThatThrownBy(testng::run)
         .isInstanceOf(TestNGException.class)
         .hasMessageContaining("All tests were skipped. Nothing was run.");
+    assertThat(results.getSkippedTests())
+        .extracting(result -> result.getTestClass().getName())
+        .contains(SkippedTestSample.class.getName());
   }
 
   @Test(description = "GITHUB-2761")
