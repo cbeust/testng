@@ -9,9 +9,11 @@ Where this file contradicts the build, the build wins: fix the file.
 ## Verification
 
 **`./gradlew build -x test` does not compile test sources.** It is a smoke check, never the gate.
-Checks that only fail once tests are compiled, or after a `clean`, slip straight through it — Error
-Prone rules that fire on test fixtures, formatter tasks that were up to date, dependency upgrades
-that break test code but not main.
+`check` also leaves out the tasks that need the tests: `verifyTestExecution`, the memory suite and
+the tests of build-logic (see `buildlogic.testTaskExcluded`). Checks that only fail once tests are
+compiled, or after a `clean`, slip straight through it — Error Prone rules that fire on test
+fixtures, formatter tasks that were up to date, dependency upgrades that break test code but not
+main.
 
 The gate is `./gradlew build`, the same task CI runs. Let Gradle decide how much of it to re-run:
 a change that reaches nothing finishes in seconds, so there is no need to judge by hand what a diff
