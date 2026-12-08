@@ -11,10 +11,14 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.AllFailOfFourAtFiftyPercent;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.AllFailOfFourAtFiftyPercentInAPool;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.AllFailOfThreeAtFiftyPercent;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.DataDrivenAllFailOfFourAtFiftyPercent;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.DataDrivenAllFailOfFourAtFiftyPercentInAPool;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.DataDrivenEvenInvocationsFailOfFiveAtNinetyPercent;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.EvenInvocationsFailOfFiveAtNinetyPercent;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.EvenInvocationsFailOfFiveAtNinetyPercentInAPool;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.OneFailsOfFourAtFiftyPercentInAPool;
 import test.SimpleBaseTest;
 
 public class IssueTest extends SimpleBaseTest {
@@ -50,6 +54,33 @@ public class IssueTest extends SimpleBaseTest {
       // 4 invocations at 50% allow two failures: 2 successes are 50%.
       {AllFailOfFourAtFiftyPercent.class, List.of(WITHIN, WITHIN, FAILURE, FAILURE)},
       {DataDrivenAllFailOfFourAtFiftyPercent.class, List.of(WITHIN, WITHIN, FAILURE, FAILURE)},
+    };
+  }
+
+  @Test(dataProvider = "pooled", description = "GITHUB-939")
+  public void theInvocationsOfAThreadPoolShareTheFailuresAllowed(
+      Class<?> sample, List<String> expected) {
+    TestNG testng = create(sample);
+    Callbacks callbacks = new Callbacks();
+    testng.addListener(callbacks);
+    testng.run();
+    // The invocations run in parallel, so only the number of each outcome is fixed.
+    assertThat(callbacks.inOrder).containsExactlyInAnyOrderElementsOf(expected);
+  }
+
+  @DataProvider(name = "pooled")
+  public Object[][] pooled() {
+    return new Object[][] {
+      {AllFailOfFourAtFiftyPercentInAPool.class, List.of(WITHIN, WITHIN, FAILURE, FAILURE)},
+      {OneFailsOfFourAtFiftyPercentInAPool.class, List.of(WITHIN, SUCCESS, SUCCESS, SUCCESS)},
+      {
+        EvenInvocationsFailOfFiveAtNinetyPercentInAPool.class,
+        List.of(FAILURE, FAILURE, SUCCESS, SUCCESS, SUCCESS)
+      },
+      {
+        DataDrivenAllFailOfFourAtFiftyPercentInAPool.class,
+        List.of(WITHIN, WITHIN, FAILURE, FAILURE)
+      },
     };
   }
 

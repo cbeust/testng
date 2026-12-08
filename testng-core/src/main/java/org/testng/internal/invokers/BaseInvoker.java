@@ -106,16 +106,31 @@ class BaseInvoker {
    * failures, this one included, leave at least successPercentage percent of invocationCount to
    * succeed.
    *
-   * @param failureCount the failures of the method so far, this one included. For a data-driven
-   *     method, the failures with the same parameters.
+   * <p>{@code failureCount} is the number of failures of the method so far, this one included. For
+   * a data-driven method, it is the number of failures with the same parameters.
    */
   protected void handleException(
       Throwable throwable, ITestNGMethod testMethod, ITestResult testResult, int failureCount) {
+    handleException(
+        throwable, testMethod, testResult, failureCount, testMethod.getInvocationCount());
+  }
+
+  /**
+   * As {@link #handleException(Throwable, ITestNGMethod, ITestResult, int)}, with the
+   * invocationCount the failures are counted against. An invocation of a method with a
+   * threadPoolSize runs as a clone with an invocationCount of 1, and passes the invocationCount of
+   * the method.
+   */
+  protected void handleException(
+      Throwable throwable,
+      ITestNGMethod testMethod,
+      ITestResult testResult,
+      int failureCount,
+      int invocationCount) {
     if (throwable != null && testResult.getThrowable() == null) {
       testResult.setThrowable(throwable);
     }
     int successPercentage = testMethod.getSuccessPercentage();
-    int invocationCount = testMethod.getInvocationCount();
     long failuresAllowed = (100L - successPercentage) * invocationCount / 100;
 
     if (failureCount <= failuresAllowed) {

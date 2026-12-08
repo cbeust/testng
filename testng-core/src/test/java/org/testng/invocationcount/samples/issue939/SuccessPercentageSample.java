@@ -2,6 +2,7 @@ package org.testng.invocationcount.samples.issue939;
 
 import static org.testng.Assert.fail;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
@@ -58,6 +59,52 @@ public class SuccessPercentageSample {
   public static class DataDrivenAllFailOfFourAtFiftyPercent {
     @Test(
         invocationCount = 4,
+        successPercentage = 50,
+        dataProvider = "oneRow",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String row) {
+      fail("Every invocation of " + row + " fails");
+    }
+  }
+
+  /**
+   * The invocations run in a thread pool, each as a clone of the method with an invocationCount of
+   * 1, and share the 2 failures that 4 invocations at 50% allow.
+   */
+  public static class AllFailOfFourAtFiftyPercentInAPool {
+    @Test(invocationCount = 4, threadPoolSize = 2, successPercentage = 50)
+    public void allFail() {
+      fail("Every invocation fails");
+    }
+  }
+
+  public static class OneFailsOfFourAtFiftyPercentInAPool {
+    private final AtomicInteger invocations = new AtomicInteger();
+
+    @Test(invocationCount = 4, threadPoolSize = 2, successPercentage = 50)
+    public void oneFails() {
+      if (invocations.incrementAndGet() == 1) {
+        fail("The first invocation to start fails");
+      }
+    }
+  }
+
+  public static class EvenInvocationsFailOfFiveAtNinetyPercentInAPool {
+    private final AtomicInteger invocations = new AtomicInteger();
+
+    @Test(invocationCount = 5, threadPoolSize = 2, successPercentage = 90)
+    public void evenInvocationsFail() {
+      int invocation = invocations.incrementAndGet();
+      if (invocation % 2 == 0) {
+        fail("Invocation " + invocation + " fails");
+      }
+    }
+  }
+
+  public static class DataDrivenAllFailOfFourAtFiftyPercentInAPool {
+    @Test(
+        invocationCount = 4,
+        threadPoolSize = 2,
         successPercentage = 50,
         dataProvider = "oneRow",
         dataProviderClass = SuccessPercentageSample.class)
