@@ -298,7 +298,7 @@ class TestNgMethodUtils {
 
   /**
    * Records that {@code tm}, one invocation of a parallel {@code invocationCount}, ran against an
-   * empty data provider.
+   * empty data provider. A data provider whose indices leave out each of its rows counts as empty.
    */
   static void markEmptyDataProviderSeen(ITestNGMethod tm) {
     if (tm instanceof BaseTestMethod) {

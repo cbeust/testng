@@ -15,7 +15,9 @@ import org.testng.TestNGException;
  *   <li>{@code MethodRunner.runInSequence} and {@code runInParallel} count it in {@code
  *       parametersIndex}. So an index in a report, or in a run again, uses the numbering of the
  *       data provider. That is why the {@code null} row exists.
- *   <li>{@code TestInvoker} drops it, when it reports a data-driven method as skipped.
+ *   <li>{@code TestInvoker} drops it, when it reports a data-driven method as skipped. When none of
+ *       the rows stays, {@code TestInvoker} reports the method as it reports an empty data
+ *       provider.
  *   <li>{@code FactoryMethod} drops it too, on purpose. So {@code @Factory(indices = ...)} counts
  *       only the rows that stayed, not all the rows. {@code
  *       test.dataprovider.IndicesTest.testIndicesFactory} tests this.

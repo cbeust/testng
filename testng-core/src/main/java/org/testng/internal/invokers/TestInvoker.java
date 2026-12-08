@@ -169,13 +169,12 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           // them.
           Collection<IParameterResolver> resolvers = getParameterResolvers();
           try {
-            // Ask before consuming: a row the loop below drops is a row an indices restriction
-            // excluded, which is not the same thing as a data provider that has no row to give.
-            // Asking inside the try keeps the holder released when the iterator throws.
-            boolean emptyDataProvider = !parameterHolder.parameters.hasNext();
+            // The loop runs inside the try, so the holder is released when the iterator throws.
+            boolean reportedRow = false;
             for (Object @Nullable [] next :
                 CollectionUtils.asIterable(parameterHolder.parameters)) {
               if (next == null) {
+                // The indices leave out this row.
                 continue;
               }
               // Reported, never invoked: the owned positions are shaped, not resolved. A
@@ -191,8 +190,11 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                       parameterValues);
               resultProcessor.accept(result);
               results.add(result);
+              reportedRow = true;
             }
-            if (emptyDataProvider
+            // No row to report: the data provider returned none, or the indices leave out each
+            // row that it returned. Both get the one skipped result of an empty data provider.
+            if (!reportedRow
                 && m_configuration.getEmptyDataProviderBehavior()
                     == EmptyDataProviderBehavior.SKIP) {
               ITestResult result =
@@ -1446,7 +1448,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       }
 
       ParameterHolder parameterHolder = Objects.requireNonNull(bag.parameterHolder);
-      Iterator<Object @Nullable []> allParameterValues = parameterHolder.parameters;
+      KeptRows allParameterValues = new KeptRows(parameterHolder.parameters);
 
       try {
         if (parameterHolder.origin == ParameterHolder.ParameterOrigin.ORIGIN_DATA_PROVIDER
@@ -1484,6 +1486,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                   m_skipFailedInvocationCounts);
           result.addAll(sequential);
         }
+        if (parameterHolder.origin == ParameterHolder.ParameterOrigin.ORIGIN_DATA_PROVIDER
+            && !allParameterValues.keptARow()) {
+          // No row reached the runner: the indices leave out each row that the data provider
+          // returned, or it returned none. For this method, both are a data provider with no row,
+          // so the caller reports the method as it reports an empty data provider.
+          TestNgMethodUtils.markEmptyDataProviderSeen(arguments.getTestMethod());
+        }
       } catch (Throwable cause) {
         ITestResult r =
             TestResult.newEndTimeAwareTestResult(
@@ -1504,6 +1513,39 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         parameterHolder.close();
       }
       return invocationCount.get();
+    }
+  }
+
+  /**
+   * Passes on the rows of a data provider, and records whether one of them is not {@code null}. A
+   * {@code null} row is a row that the indices leave out, as {@code FilteredParameters} explains.
+   */
+  private static final class KeptRows implements Iterator<Object @Nullable []> {
+
+    private final Iterator<Object @Nullable []> rows;
+    private boolean keptARow;
+
+    KeptRows(Iterator<Object @Nullable []> rows) {
+      this.rows = rows;
+    }
+
+    @Override
+    public boolean hasNext() {
+      return rows.hasNext();
+    }
+
+    @Override
+    public Object @Nullable [] next() {
+      Object @Nullable [] next = rows.next();
+      if (next != null) {
+        keptARow = true;
+      }
+      return next;
+    }
+
+    /** @return {@code true} when {@link #next()} returned a row that is not {@code null}. */
+    boolean keptARow() {
+      return keptARow;
     }
   }
 }

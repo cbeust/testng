@@ -22,14 +22,18 @@ import org.testng.dataprovider.samples.EmptyDataProviderThreadPoolSample;
 import org.testng.dataprovider.samples.EmptyIteratorDataProviderSample;
 import org.testng.dataprovider.samples.EmptyStreamCloseDataProviderSample;
 import org.testng.dataprovider.samples.EmptyStreamCloseThreadPoolDataProviderSample;
+import org.testng.dataprovider.samples.FilteredOutDataProviderConsumerSample;
 import org.testng.dataprovider.samples.FilteredOutDataProviderDependencySample;
 import org.testng.dataprovider.samples.FilteredOutDataProviderSample;
+import org.testng.dataprovider.samples.MissingRowDataProviderSample;
 import org.testng.dataprovider.samples.PartiallyEmptyDataProviderSample;
 import org.testng.dataprovider.samples.PartiallyEmptyDataProviderThreadPoolSample;
 import org.testng.dataprovider.samples.ThrowingHasNextDataProviderSample;
 import org.testng.dataprovider.samples.ThrowingHasNextDependencySample;
 import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.xml.XmlClass;
+import org.testng.xml.XmlSuite;
 import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.dataprovider.EmptyDataProviderSample;
@@ -248,21 +252,78 @@ public class EmptyDataProviderTest extends SimpleBaseTest {
         .hasValue(DataProviderInvocationCountSample.DATA_PROVIDER_INVOCATIONS.get());
   }
 
-  @Test(description = "GITHUB-3478")
-  public void filteredOutDataProviderIsNotTreatedAsEmpty() {
+  @Test(description = "GITHUB-3484")
+  public void aDataProviderWhoseIndicesLeaveOutEveryRowReportsOneSkip() {
     InvokedMethodNameListener listener = run(FilteredOutDataProviderSample.class);
 
-    // The data provider is not empty, its rows are merely excluded by indices, so neither method
-    // produces a result. The pooled one must not be told apart from the sequential one just
-    // because both happen to produce nothing.
+    // The indices leave out every row, so no method runs. Each method reports one skipped result,
+    // as it does when its data provider has no row: once for the three invocations of
+    // "sequential", and once for the pool of "pooled".
+    assertThat(listener.getFailedMethodNames()).isEmpty();
+    assertThat(listener.getSucceedMethodNames()).isEmpty();
+    assertThat(listener.getInvokedMethodNames()).isEmpty();
+    assertThat(listener.getSkippedMethodNames())
+        .containsExactlyInAnyOrder("single", "sequential", "pooled", "parallel");
+    for (String name : listener.getSkippedMethodNames()) {
+      assertThat(listener.getResult(name).getParameters()).isEmpty();
+    }
+  }
+
+  @Test(description = "GITHUB-3484")
+  public void aDataProviderWhoseIndicesLeaveOutEveryRowReportsNothingWithTheIgnoreBehavior() {
+    TestNG tng = create(FilteredOutDataProviderSample.class);
+    tng.setEmptyDataProviderBehavior(EmptyDataProviderBehavior.IGNORE);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.run();
+
     assertThat(listener.getFailedMethodNames()).isEmpty();
     assertThat(listener.getSkippedMethodNames()).isEmpty();
     assertThat(listener.getSucceedMethodNames()).isEmpty();
     assertThat(listener.getInvokedMethodNames()).isEmpty();
   }
 
-  @Test(description = "GITHUB-3478")
-  public void filteredOutDataProviderIsNotTreatedAsEmptyWhenTheMethodIsAlreadySkipped() {
+  @Test(description = "GITHUB-3484")
+  public void aDataProviderWhoseIndicesLeaveOutEveryRowSkipsTheMethodsDependingOnIt() {
+    InvokedMethodNameListener listener = run(FilteredOutDataProviderConsumerSample.class);
+
+    // As with a data provider that has no row, the skipped result of "producer" skips "consumer".
+    assertThat(listener.getFailedMethodNames()).isEmpty();
+    assertThat(listener.getSkippedMethodNames()).containsExactlyInAnyOrder("producer", "consumer");
+    assertThat(listener.getSucceedMethodNames()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-3484")
+  public void aDataProviderWhoseIndicesLeaveOutEveryRowLeavesDependentMethodsRunningWithIgnore() {
+    TestNG tng = create(FilteredOutDataProviderConsumerSample.class);
+    tng.setEmptyDataProviderBehavior(EmptyDataProviderBehavior.IGNORE);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.run();
+
+    assertThat(listener.getFailedMethodNames()).isEmpty();
+    assertThat(listener.getSkippedMethodNames()).isEmpty();
+    assertThat(listener.getSucceedMethodNames()).containsExactly("consumer");
+  }
+
+  @Test(description = "GITHUB-3484")
+  public void aRunAgainOfARowThatTheDataProviderDoesNotReturnReportsOneSkip() {
+    XmlSuite suite = createXmlSuite("suite");
+    XmlClass xmlClass =
+        createXmlClass(createXmlTest(suite, "test"), MissingRowDataProviderSample.class);
+    // testng-failed.xml names the rows to run again in invocation-numbers. Here it names the third
+    // row, and the data provider returns two.
+    createXmlInclude(xmlClass, "test", 0, 2);
+
+    InvokedMethodNameListener listener = run(suite);
+
+    assertThat(listener.getInvokedMethodNames()).isEmpty();
+    assertThat(listener.getSkippedMethodNames()).containsExactly("test");
+  }
+
+  @Test(description = "GITHUB-3484")
+  public void
+      aDataProviderWhoseIndicesLeaveOutEveryRowReportsOneSkipWhenTheMethodIsAlreadySkipped() {
     TestNG tng = create(FilteredOutDataProviderDependencySample.class);
     tng.setReportAllDataDrivenTestsAsSkipped(true);
     InvokedMethodNameListener listener = new InvokedMethodNameListener();
@@ -270,10 +331,10 @@ public class EmptyDataProviderTest extends SimpleBaseTest {
     tng.run();
 
     assertThat(listener.getFailedMethodNames()).containsExactly("failing");
-    // reportAllDataDrivenTestsAsSkipped announces one skipped result per row the method would have
-    // run. Every row is excluded here, so there is none to announce - and the provider is not
-    // empty, so there is no empty-data-provider skip to announce either.
-    assertThat(listener.getSkippedMethodNames()).isEmpty();
+    // reportAllDataDrivenTestsAsSkipped reports one skipped result for each row that the method
+    // would run. The indices leave out every row, so the method reports the one skipped result of
+    // a data provider with no row.
+    assertThat(listener.getSkippedMethodNames()).containsExactly("skipped");
   }
 
   @Test(description = "GITHUB-3478")

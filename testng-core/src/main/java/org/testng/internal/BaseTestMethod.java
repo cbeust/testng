@@ -1045,6 +1045,8 @@ public abstract class BaseTestMethod
    * <p>The copies do not report the empty data provider. The thread pool reports one skipped result
    * for the method instead.
    *
+   * <p>A data provider whose indices leave out each of its rows counts as empty.
+   *
    * @return {@code true} when this copy found its data provider empty.
    */
   public boolean emptyDataProviderSeen() {
