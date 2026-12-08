@@ -1397,7 +1397,14 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // Everything the result is reported with is on it before anyone is told it started.
     result.setParameters(parameterValues);
     result.setStatus(ITestResult.STARTED);
-    runTestResultListener(result);
+    try {
+      runTestResultListener(result);
+    } catch (SkipException skippedByListener) {
+      // The invocation does not run anyway. A listener may skip a test from onTestStart, and here
+      // that leaves the test skipped, for the reason it already has. Let out of this method, the
+      // exception made the caller report a failure, drop the rows still to come, or stop the run
+      // (GITHUB-2721).
+    }
     result.setStatus(TestResult.SKIP);
     Reporter.setCurrentTestResult(result);
     return result;
