@@ -1,5 +1,6 @@
 import buildlogic.VerifyTestExecution
 import buildlogic.registerOptionalFeatureVariants
+import buildlogic.testTaskExcluded
 
 plugins {
     id("testng.java-library")
@@ -102,8 +103,12 @@ val verifyMemoryTestExecution by
         update.set(providers.gradleProperty("updateExecutionInventory").map { true }.orElse(false))
     }
 
-tasks.check {
-    dependsOn(verifyMemoryTestExecution)
+// With `-x test`, check leaves out the memory suite too, so that `./gradlew build -x test` neither
+// compiles nor runs a test. See testTaskExcluded.
+if (!testTaskExcluded) {
+    tasks.check {
+        dependsOn(verifyMemoryTestExecution)
+    }
 }
 
 // Prints what FileStringBuffer.toWriter allocates for a buffer that never spilled, so a change to it

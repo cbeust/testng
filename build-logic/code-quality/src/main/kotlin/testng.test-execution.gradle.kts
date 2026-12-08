@@ -1,4 +1,5 @@
 import buildlogic.VerifyTestExecution
+import buildlogic.testTaskExcluded
 
 plugins {
     `java-library`
@@ -24,10 +25,17 @@ val verifyTestExecution = tasks.register<VerifyTestExecution>("verifyTestExecuti
     update.convention(providers.gradleProperty("updateExecutionInventory").map { true }.orElse(false))
 }
 
-tasks.check {
-    dependsOn(verifyTestExecution)
-    // The rules VerifyTestExecution applies have their own tests, because a wrong answer there is
-    // silent both ways: a real defect waved through, or a green branch turned red for nothing.
-    // An included build runs no task on its own, so check has to ask, or CI would never run them.
-    dependsOn(gradle.includedBuild("build-logic").task(":code-quality:test"))
+// `./gradlew build -x test` builds without the tests. Gradle still runs verifyTestExecution, which
+// depends on the excluded test task, and on a clean tree it fails for want of results to read.
+// `-x test` does not reach the tests of build-logic either, as they belong to an included build.
+// So with `-x test`, check depends on neither. See testTaskExcluded.
+if (!project.testTaskExcluded) {
+    tasks.check {
+        dependsOn(verifyTestExecution)
+        // The rules VerifyTestExecution applies have their own tests, because a wrong answer there
+        // is silent both ways: a real defect waved through, or a green branch turned red for
+        // nothing. An included build runs no task on its own, so check has to ask, or CI would
+        // never run them.
+        dependsOn(gradle.includedBuild("build-logic").task(":code-quality:test"))
+    }
 }
