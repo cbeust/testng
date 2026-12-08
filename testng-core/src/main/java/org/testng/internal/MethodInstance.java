@@ -49,87 +49,6 @@ public class MethodInstance implements IMethodInstance {
         .toString();
   }
 
-  /**
-   * Compares two methods of one {@code <test>} by the order of the XML file. TestNG does not sort
-   * with this comparator. {@code PreserveOrderMethodInterceptor} sorts with {@link
-   * #byXmlOrder(List)}, which follows the rules of {@link Comparator}.
-   *
-   * <ul>
-   *   <li>Methods of different classes follow the index of their {@code <class>} tags.
-   *   <li>Methods of one class follow the index of their {@code <include>} tags. A method follows
-   *       the tag with its name. With no such tag, it follows the first tag that selects it as a
-   *       regular expression. A method that no tag selects compares as equal to the other methods
-   *       of its class.
-   *   <li>A method of a class with no {@code <class>} tag, for example a class that a
-   *       {@code @Factory} created, comes after the others.
-   *   <li>Methods of different {@code <test>} tags compare as equal.
-   * </ul>
-   *
-   * <p>This comparator compares two methods only, so it breaks the rules of {@link Comparator} in
-   * these cases:
-   *
-   * <ul>
-   *   <li>A class has methods that an {@code <include>} tag selects and methods that no tag
-   *       selects. A {@code dependsOnGroups} value can add such a method to the run.
-   *   <li>Two classes have the same index, and the {@code <include>} tags of one of them have
-   *       different indices. An {@code XmlClass} that the Java API creates without an index has
-   *       index zero, and the classes of a {@code <package>} start at zero too.
-   *   <li>The methods belong to more than one {@code <test>} tag.
-   * </ul>
-   */
-  public static final Comparator<IMethodInstance> SORT_BY_INDEX =
-      new Comparator<>() {
-        @Override
-        public int compare(IMethodInstance o1, IMethodInstance o2) {
-          ITestClass testClass1 = Utils.requireTestClassOf(o1.getMethod());
-          ITestClass testClass2 = Utils.requireTestClassOf(o2.getMethod());
-          XmlTest test1 = testClass1.getXmlTest();
-          XmlTest test2 = testClass2.getXmlTest();
-
-          // Methods of different <test> tags cannot be compared. A method that a @Factory created
-          // has no <test> tag of its own, and the same rule applies to it.
-          String testName1 = test1 == null ? null : test1.getName();
-          String testName2 = test2 == null ? null : test2.getName();
-          if (!java.util.Objects.equals(testName1, testName2)) {
-            return 0;
-          }
-
-          int result = 0;
-
-          // Compare the methods of one class by the index of their <include> tags. Compare the
-          // methods of different classes by the index of their <class> tags.
-          XmlClass class1 = testClass1.getXmlClass();
-          XmlClass class2 = testClass2.getXmlClass();
-
-          // A class that a @Factory created has no <class> tag.
-          if (class1 == null || class2 == null) {
-            if (class1 != null) {
-              return -1;
-            }
-            if (class2 != null) {
-              return 1;
-            }
-            return 0;
-          }
-
-          if (!class1.getName().equals(class2.getName())) {
-            int index1 = class1.getIndex();
-            int index2 = class2.getIndex();
-            result = index1 - index2;
-          } else {
-            XmlInclude include1 =
-                findXmlInclude(class1.getIncludedMethods(), o1.getMethod().getMethodName());
-            XmlInclude include2 =
-                findXmlInclude(class2.getIncludedMethods(), o2.getMethod().getMethodName());
-            if (include1 != null && include2 != null) {
-              result = include1.getIndex() - include2.getIndex();
-            }
-          }
-
-          return result;
-        }
-      };
-
   /** The key of the methods whose test class has no {@code XmlTest}, in {@link #byXmlOrder}. */
   private static final Object NO_XML_TEST = new Object();
 
@@ -150,6 +69,7 @@ public class MethodInstance implements IMethodInstance {
    *       {@code @Factory} created, come after the others.
    *   <li>Methods of different {@code <test>} tags keep the order of their first method in {@code
    *       methods}. Two {@code XmlTest} objects are two tags, even when they have the same name.
+   *       The methods of the classes with no {@code XmlTest} form one more block.
    * </ul>
    *
    * <p>A stable sort, such as {@link List#sort(Comparator)}, keeps the methods that this order does

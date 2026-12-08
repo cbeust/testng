@@ -2,7 +2,6 @@ package org.testng.internal;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,60 +30,10 @@ import org.testng.xml.XmlTest;
  */
 public class MethodInstanceTest {
 
-  public static void main(String[] args) {
-    new MethodInstanceTest().sortByIndexSatisfiesContract();
-  }
-
-  @Test
-  public void sortByIndexSatisfiesContract() {
-
-    // Build a list of entries imposing the same behavior as the live suite, reduced to the
-    // minimum to create the same condition.
-    List<MethodInstance> methods = new ArrayList<>();
-    methods.add(buildMethodInstance("unittests", "StateTest", 1, "aCategorization"));
-    methods.add(buildMethodInstance("unittests", "StateTest", 1, "bCategorization"));
-    methods.add(buildMethodInstance("unittests", "StateTest", 1, "cCategorization"));
-    methods.add(buildMethodInstance("unittests", "StateTest", 1, "dCategorization"));
-    methods.add(buildMethodInstance("unittests", "StateTest", 1, "eCategorization"));
-    methods.add(buildMethodInstance("unittests", "StateTest", 1, "fCategorization"));
-    methods.add(buildMethodInstance("unittests", "StatusTest", 2, "aStatus"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildTestNgFactoryMethodInstance("unittests"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "aChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "bChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "cChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "dChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "eChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "fChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "gChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "eChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "hChangeTest"));
-    methods.add(buildMethodInstance("unittests", "ChangeTest", 3, "iChangeTest"));
-    methods.add(buildMethodInstance("unittests", "IdentifierClassTest", 4, "aIdentifier"));
-    methods.add(buildMethodInstance("unittests", "IdentifierClassTest", 4, "bIdentifier"));
-    methods.add(buildMethodInstance("unittests", "StatisticsTest", 0, "aStatistics"));
-    methods.add(buildMethodInstance("unittests", "StatisticsTest", 0, "bStatistics"));
-    methods.add(buildMethodInstance("unittests", "StatisticsTest", 0, "cStatistics"));
-
-    try {
-      methods.sort(MethodInstance.SORT_BY_INDEX);
-    } catch (IllegalArgumentException ex) {
-      fail("Comparison method violates its general contract!");
-    }
-  }
-
   /**
    * The comparator that {@code PreserveOrderMethodInterceptor} sorts with follows the rules of
-   * {@link Comparator}, also in the cases where {@link MethodInstance#SORT_BY_INDEX} breaks them.
-   * Each row also gives the order that the comparator sorts the methods in.
+   * {@link Comparator}, also in the cases where the removed {@code MethodInstance.SORT_BY_INDEX}
+   * broke them. Each row also gives the order that the comparator sorts the methods in.
    */
   @Test(description = "GITHUB-3676", dataProvider = "xmlOrders")
   public void byXmlOrderFollowsTheRulesOfComparator(
@@ -126,6 +75,32 @@ public class MethodInstanceTest {
     XmlClassStub first = new XmlClassStub("B", 0);
     XmlTestStub otherTest = new XmlTestStub("Other test");
     XmlTestStub sameName = new XmlTestStub("Test");
+    List<String> suiteOrder =
+        new ArrayList<>(
+            Arrays.asList(
+                "aStatistics",
+                "bStatistics",
+                "cStatistics",
+                "aCategorization",
+                "bCategorization",
+                "cCategorization",
+                "dCategorization",
+                "eCategorization",
+                "fCategorization",
+                "aStatus",
+                "aChangeTest",
+                "bChangeTest",
+                "cChangeTest",
+                "dChangeTest",
+                "eChangeTest",
+                "fChangeTest",
+                "gChangeTest",
+                "eChangeTest",
+                "hChangeTest",
+                "iChangeTest",
+                "aIdentifier",
+                "bIdentifier"));
+    suiteOrder.addAll(Collections.nCopies(10, "factoryProducedMethod"));
     return new Object[][] {
       {
         "b runs only because of a dependency, so no <include> tag selects it",
@@ -169,12 +144,23 @@ public class MethodInstanceTest {
         "two <test> tags with the same name stay in two blocks",
         Arrays.asList(method(test, second, "a1"), method(sameName, first, "b1")),
         Arrays.asList("a1", "b1")
+      },
+      {
+        "the methods of the classes with no <test> tag are one more block",
+        Arrays.asList(
+            method(null, null, "f1"), method(test, first, "b1"), method(null, null, "f2")),
+        Arrays.asList("f1", "f2", "b1")
+      },
+      {
+        "32 methods of one <test>, of classes with no <include> tag, and of a @Factory",
+        suiteWithFactoryMethods(test),
+        suiteOrder
       }
     };
   }
 
   private static MethodInstance method(
-      XmlTest xmlTest, @Nullable XmlClass xmlClass, String methodName) {
+      @Nullable XmlTest xmlTest, @Nullable XmlClass xmlClass, String methodName) {
     return new MethodInstance(
         new TestNGMethodStub(methodName, new TestClassStub(xmlTest, xmlClass)));
   }
@@ -183,18 +169,53 @@ public class MethodInstanceTest {
     return method.getMethod().getMethodName();
   }
 
-  private MethodInstance buildTestNgFactoryMethodInstance(String xmlTestName) {
+  /**
+   * The methods of a live suite, reduced to the minimum to create the same condition: classes whose
+   * methods have no {@code <include>} tag, two methods with the same name, and ten methods that a
+   * {@code @Factory} produced. With 32 methods, {@link List#sort(Comparator)} can detect a
+   * comparator that breaks the rules of {@link Comparator}.
+   */
+  private List<MethodInstance> suiteWithFactoryMethods(XmlTest unittests) {
+    List<MethodInstance> methods = new ArrayList<>();
+    methods.add(buildMethodInstance(unittests, "StateTest", 1, "aCategorization"));
+    methods.add(buildMethodInstance(unittests, "StateTest", 1, "bCategorization"));
+    methods.add(buildMethodInstance(unittests, "StateTest", 1, "cCategorization"));
+    methods.add(buildMethodInstance(unittests, "StateTest", 1, "dCategorization"));
+    methods.add(buildMethodInstance(unittests, "StateTest", 1, "eCategorization"));
+    methods.add(buildMethodInstance(unittests, "StateTest", 1, "fCategorization"));
+    methods.add(buildMethodInstance(unittests, "StatusTest", 2, "aStatus"));
+    for (int i = 0; i < 10; i++) {
+      methods.add(buildTestNgFactoryMethodInstance(unittests));
+    }
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "aChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "bChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "cChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "dChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "eChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "fChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "gChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "eChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "hChangeTest"));
+    methods.add(buildMethodInstance(unittests, "ChangeTest", 3, "iChangeTest"));
+    methods.add(buildMethodInstance(unittests, "IdentifierClassTest", 4, "aIdentifier"));
+    methods.add(buildMethodInstance(unittests, "IdentifierClassTest", 4, "bIdentifier"));
+    methods.add(buildMethodInstance(unittests, "StatisticsTest", 0, "aStatistics"));
+    methods.add(buildMethodInstance(unittests, "StatisticsTest", 0, "bStatistics"));
+    methods.add(buildMethodInstance(unittests, "StatisticsTest", 0, "cStatistics"));
+    return methods;
+  }
+
+  private MethodInstance buildTestNgFactoryMethodInstance(XmlTest xmlTest) {
     // A factory-produced method has no <class> tag of its own, which is the null XmlClass here.
     // It does have a method name, so the stub carries one rather than pretending otherwise.
-    TestClassStub testClass = new TestClassStub(new XmlTestStub(xmlTestName), null);
+    TestClassStub testClass = new TestClassStub(xmlTest, null);
     return new MethodInstance(new TestNGMethodStub("factoryProducedMethod", testClass));
   }
 
   private MethodInstance buildMethodInstance(
-      String xmlTestName, String xmlClassName, int xmlClassIndex, String methodName) {
+      XmlTest xmlTest, String xmlClassName, int xmlClassIndex, String methodName) {
     TestClassStub testClass =
-        new TestClassStub(
-            new XmlTestStub(xmlTestName), new XmlClassStub(xmlClassName, xmlClassIndex));
+        new TestClassStub(xmlTest, new XmlClassStub(xmlClassName, xmlClassIndex));
     return new MethodInstance(new TestNGMethodStub(methodName, testClass));
   }
 
