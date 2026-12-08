@@ -721,7 +721,7 @@ org.testng.invocationcount.FirstAndLastTimeTest#verifyInvocationCountTrueFalse	P
 org.testng.invocationcount.FirstAndLastTimeTest#verifyInvocationCountTrueTrue	PASS 1
 org.testng.invocationcount.issue1719.IssueTest#testSuccessPercentageCalculation	PASS 4
 org.testng.invocationcount.issue939.IssueTest#aFailureIsWithinTheSuccessPercentageWhileTheFailuresAreWithinIt	PASS 5
-org.testng.invocationcount.issue939.IssueTest#eachRowCountsItsOwnFailures	PASS 4
+org.testng.invocationcount.issue939.IssueTest#eachRowCountsItsOwnFailures	PASS 6
 org.testng.invocationcount.issue939.IssueTest#theInvocationsOfAThreadPoolShareTheFailuresAllowed	PASS 4
 org.testng.invocationcount.testng387.TestNG387#testInvocationCounterIsCorrectForMethodWithDataProvider	PASS 500
 org.testng.listeners.AlterSuiteListenerTest#executionListenerWithXml	PASS 1

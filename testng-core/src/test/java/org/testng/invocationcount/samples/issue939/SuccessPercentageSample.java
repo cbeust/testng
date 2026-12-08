@@ -24,6 +24,16 @@ public class SuccessPercentageSample {
     return new Object[][] {{"a, b", "c"}, {"a", "b, c"}};
   }
 
+  @DataProvider(name = "twoRowsInParallel", parallel = true)
+  public static Object[][] twoRowsInParallel() {
+    return twoRows();
+  }
+
+  @DataProvider(name = "rowsThatPrintAlikeInParallel", parallel = true)
+  public static Object[][] rowsThatPrintAlikeInParallel() {
+    return rowsThatPrintAlike();
+  }
+
   /** The class of GITHUB-939: invocations 2 and 4 fail, so 3 of the 5 invocations succeed. */
   public static class EvenInvocationsFailOfFiveAtNinetyPercent {
     private int invocation = 0;
@@ -165,6 +175,28 @@ public class SuccessPercentageSample {
         threadPoolSize = 2,
         successPercentage = 50,
         dataProvider = "rowsThatPrintAlike",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String first, String second) {
+      fail("Every invocation of " + first + " | " + second + " fails");
+    }
+  }
+
+  public static class TwoRowsAllFailOfTwoAtFiftyPercentInParallel {
+    @Test(
+        invocationCount = 2,
+        successPercentage = 50,
+        dataProvider = "twoRowsInParallel",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String first, String second) {
+      fail("Every invocation of " + first + " | " + second + " fails");
+    }
+  }
+
+  public static class RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInParallel {
+    @Test(
+        invocationCount = 2,
+        successPercentage = 50,
+        dataProvider = "rowsThatPrintAlikeInParallel",
         dataProviderClass = SuccessPercentageSample.class)
     public void allFail(String first, String second) {
       fail("Every invocation of " + first + " | " + second + " fails");

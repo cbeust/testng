@@ -25,8 +25,10 @@ import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.EvenI
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.OneFailsOfFourAtFiftyPercentInAPool;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.RowsThatPrintAlikeAllFailOfTwoAtFiftyPercent;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInAPool;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInParallel;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.TwoRowsAllFailOfTwoAtFiftyPercent;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.TwoRowsAllFailOfTwoAtFiftyPercentInAPool;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.TwoRowsAllFailOfTwoAtFiftyPercentInParallel;
 import test.SimpleBaseTest;
 
 public class IssueTest extends SimpleBaseTest {
@@ -113,6 +115,12 @@ public class IssueTest extends SimpleBaseTest {
       // Each invocation runs as a clone of the method, so the clones share the count of each row.
       {TwoRowsAllFailOfTwoAtFiftyPercentInAPool.class, List.of("a | c", "b | d")},
       {RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInAPool.class, List.of("a, b | c", "a | b, c")},
+      // Each invocation runs the rows on new workers, so the workers share the count of each row.
+      {TwoRowsAllFailOfTwoAtFiftyPercentInParallel.class, List.of("a | c", "b | d")},
+      {
+        RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInParallel.class,
+        List.of("a, b | c", "a | b, c")
+      },
     };
   }
 

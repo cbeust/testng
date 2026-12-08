@@ -2,9 +2,9 @@ package org.testng.internal.invokers;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.testng.IInvokedMethod;
@@ -31,8 +31,20 @@ public interface ITestInvoker {
      */
     long ignoredFailureMark = IConfigInvoker.NO_IGNORED_FAILURES;
 
-    /** The failures of each row of a data-driven method. */
-    final Map<Object, AtomicInteger> counter = new HashMap<>();
+    /**
+     * The failures of each row of a data-driven method. The workers of a parallel data provider
+     * share it with the context of the whole method, so it is thread safe.
+     */
+    final Map<Object, AtomicInteger> counter;
+
+    public FailureContext() {
+      this(new ConcurrentHashMap<>());
+    }
+
+    /** A context that counts the failures of each row in {@code counter}. */
+    FailureContext(Map<Object, AtomicInteger> counter) {
+      this.counter = counter;
+    }
   }
 
   List<ITestResult> invokeTestMethods(
