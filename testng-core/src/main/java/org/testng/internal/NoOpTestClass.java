@@ -1,6 +1,7 @@
 package org.testng.internal;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestClass;
@@ -179,8 +180,7 @@ public class NoOpTestClass implements ITestClass, IObject {
   @Deprecated
   @Override
   public Object[] getInstances(boolean reuse) {
-    // This returns the IdentifiableObject wrappers, not the test instances (GITHUB-3675).
-    return m_instances;
+    return Arrays.stream(m_instances).map(IdentifiableObject::getInstance).toArray(Object[]::new);
   }
 
   @Override
