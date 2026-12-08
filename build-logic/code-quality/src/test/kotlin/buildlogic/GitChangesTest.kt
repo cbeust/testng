@@ -181,6 +181,22 @@ class GitChangesTest {
     }
 
     @Test
+    fun thePathsStartAtTheTopLevelWhenTheBuildIsInASubdirectory() {
+        Repo().use { repo ->
+            repo.write("project/guide.md", "One.")
+            repo.commit("base")
+            repo.write("project/guide.md", "One.", "Two.")
+            repo.write("project/untracked.md", "One.")
+
+            val changed = repo.changes(from = "project").changedFiles("", listOf("master"))!!
+
+            assertEquals(changed.paths, setOf(repo.path("project/guide.md"), repo.path("project/untracked.md")))
+            assertEquals(changed.addedLines[repo.path("project/guide.md")], setOf(2))
+            assertEquals(changed.wholeFiles, setOf(repo.path("project/untracked.md")))
+        }
+    }
+
+    @Test
     fun outsideAGitRepositoryTheAnswerIsNull() {
         Repo(init = false).use { repo ->
             assertNull(repo.changes().changedFiles("", listOf("master")))

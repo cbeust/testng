@@ -141,9 +141,10 @@ internal class GitChanges(
         }
         git("diff", "--name-only", "--diff-filter=ACMR", "HEAD")?.let { paths.addAll(it.toLines()) }
 
-        // An untracked file is new in its entirety, so every line of it counts as added.
+        // An untracked file is new in its entirety, so every line of it counts as added. Unlike git
+        // diff, ls-files prints paths relative to the working directory unless asked otherwise.
         val whole = mutableSetOf<String>()
-        git("ls-files", "--others", "--exclude-standard")?.toLines()?.forEach {
+        git("ls-files", "--others", "--exclude-standard", "--full-name")?.toLines()?.forEach {
             paths.add(it)
             whole.add(File(top, it).absolutePath)
         }
