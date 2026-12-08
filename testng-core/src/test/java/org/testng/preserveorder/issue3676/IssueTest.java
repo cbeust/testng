@@ -11,6 +11,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.preserveorder.samples.issue3676.GroupDependencySample;
 import org.testng.preserveorder.samples.issue3676.OrderSample;
+import org.testng.preserveorder.samples.issue3676.RepeatedIncludeSample;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlSuite;
@@ -61,8 +62,66 @@ public class IssueTest extends SimpleBaseTest {
     assertThat(succeededMethods(suite)).containsExactly("c", "b", "a");
   }
 
+  /**
+   * With {@code preserve-order}, each method of a class with more than one {@code <class>} tag runs
+   * in the order of the tag that selects it. {@code TestClass} schedules each method with that tag.
+   * The parser numbers the {@code <class>} tags, so the tags here have the numbers it would give.
+   */
+  @Test(description = "GITHUB-3676", dataProvider = "classTags")
+  public void eachMethodFollowsTheClassTagThatSelectsIt(
+      List<List<String>> classTags, List<String> expected) {
+    XmlSuite suite = createXmlSuite("Suite");
+    XmlTest test = createXmlTest(suite, "Test");
+    test.setPreserveOrder(true);
+    for (int i = 0; i < classTags.size(); i++) {
+      test.getXmlClasses().add(xmlClass(OrderSample.class, i, classTags.get(i)));
+    }
+
+    assertThat(succeededMethods(suite)).containsExactlyElementsOf(expected);
+  }
+
+  @DataProvider(name = "classTags")
+  public Object[][] classTags() {
+    return new Object[][] {
+      {
+        Arrays.asList(
+            Collections.singletonList("y"),
+            Collections.singletonList("m1"),
+            Collections.singletonList("z")),
+        Arrays.asList("y", "m1", "z")
+      },
+      {
+        Arrays.asList(Arrays.asList("z", "m1"), Collections.singletonList("y")),
+        Arrays.asList("z", "m1", "y")
+      }
+    };
+  }
+
+  /**
+   * With {@code preserve-order}, a method that two {@code <include>} tags name runs once for each
+   * tag, in the order of the tags, with the parameters of each tag.
+   */
+  @Test(description = "GITHUB-3676")
+  public void aRepeatedIncludeRunsInTheOrderOfEachTag() {
+    XmlSuite suite = createXmlSuite("Suite");
+    XmlTest test = createXmlTest(suite, "Test");
+    test.setPreserveOrder(true);
+    XmlClass xmlClass = xmlClass(RepeatedIncludeSample.class, Arrays.asList("f", "g", "f"));
+    List<XmlInclude> includes = xmlClass.getIncludedMethods();
+    includes.get(0).addParameter("id", "one");
+    includes.get(1).addParameter("id", "two");
+    includes.get(2).addParameter("id", "three");
+    test.getXmlClasses().add(xmlClass);
+
+    assertThat(succeededMethods(suite)).containsExactly("f(one)", "g(two)", "f(three)");
+  }
+
   private static XmlClass xmlClass(Class<?> testClass, List<String> includes) {
-    XmlClass xmlClass = new XmlClass(testClass.getName());
+    return xmlClass(testClass, 0, includes);
+  }
+
+  private static XmlClass xmlClass(Class<?> testClass, int index, List<String> includes) {
+    XmlClass xmlClass = new XmlClass(testClass.getName(), index);
     for (int i = 0; i < includes.size(); i++) {
       xmlClass.getIncludedMethods().add(new XmlInclude(includes.get(i), i));
     }

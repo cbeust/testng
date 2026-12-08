@@ -34,6 +34,11 @@ public class MethodInstanceTest {
    * The comparator that {@code PreserveOrderMethodInterceptor} sorts with follows the rules of
    * {@link Comparator}, also in the cases where the removed {@code MethodInstance.SORT_BY_INDEX}
    * broke them. Each row also gives the order that the comparator sorts the methods in.
+   *
+   * <p>{@link TestNGMethodStub} is not a {@link BaseTestMethod}, so it carries no tags of its own,
+   * and the comparator reads the {@code <class>} tag of its class. {@code
+   * org.testng.preserveorder.issue3676.IssueTest} runs the methods that {@code TestClass} schedules
+   * with their own tags.
    */
   @Test(description = "GITHUB-3676", dataProvider = "xmlOrders")
   public void byXmlOrderFollowsTheRulesOfComparator(

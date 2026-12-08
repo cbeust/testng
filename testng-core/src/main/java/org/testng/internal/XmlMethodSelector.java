@@ -278,12 +278,12 @@ public class XmlMethodSelector implements IMethodSelector {
    * must match the whole method name. A name that is not a valid regular expression selects no
    * method.
    *
-   * @param includeName the name of the {@code <include>} tag.
+   * @param name the name of the {@code <include>} tag.
    * @param methodName the name of the method.
    */
-  public static boolean selects(String includeName, String methodName) {
+  public static boolean selects(String name, String methodName) {
     try {
-      return Pattern.compile(asRegexp(includeName)).matcher(methodName).matches();
+      return Pattern.compile(asRegexp(name)).matcher(methodName).matches();
     } catch (PatternSyntaxException e) {
       return false;
     }

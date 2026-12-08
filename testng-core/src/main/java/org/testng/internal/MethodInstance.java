@@ -65,6 +65,12 @@ public class MethodInstance implements IMethodInstance {
    *       the tag with its name. With no such tag, it follows the first tag that selects it as a
    *       regular expression. A method that no tag selects, for example a method that a {@code
    *       dependsOnGroups} value adds to the run, comes after the methods that the tags select.
+   *   <li>A method follows the {@code <class>} tag and the {@code <include>} tag that {@code
+   *       TestClass} scheduled it with. So a method of a class with more than one {@code <class>}
+   *       tag follows the tag that selects it, and a method that two {@code <include>} tags name
+   *       runs once for each of them, in the order of each tag. A method that {@code TestClass} did
+   *       not schedule, or that another implementation of {@link ITestNGMethod} gives, follows
+   *       {@link ITestClass#getXmlClass()}, the last {@code <class>} tag of its class.
    *   <li>Methods of a class with no {@code <class>} tag, for example a class that a
    *       {@code @Factory} created, come after the others.
    *   <li>Methods of different {@code <test>} tags keep the order of their first method in {@code
@@ -97,7 +103,19 @@ public class MethodInstance implements IMethodInstance {
         test = tests.size();
         tests.put(testKey, test);
       }
-      XmlClass xmlClass = testClass.getXmlClass();
+      ITestNGMethod method = each.getMethod();
+      // The tags that TestClass scheduled the method with. A class can have more than one <class>
+      // tag, and ITestClass.getXmlClass() gives only the last one.
+      XmlClass xmlClass = null;
+      XmlInclude xmlInclude = null;
+      if (method instanceof BaseTestMethod) {
+        xmlClass = ((BaseTestMethod) method).getXmlClass();
+        xmlInclude = ((BaseTestMethod) method).getXmlInclude();
+      }
+      if (xmlClass == null) {
+        // Another implementation of ITestNGMethod, or a method that TestClass did not schedule.
+        xmlClass = testClass.getXmlClass();
+      }
       // All the classes with no <class> tag of one <test> share one key, so they keep their order.
       String className = test + ":" + (xmlClass == null ? "" : "class " + xmlClass.getName());
       Integer order = classes.get(className);
@@ -113,7 +131,10 @@ public class MethodInstance implements IMethodInstance {
                 0,
                 xmlClass.getIndex(),
                 order,
-                includePosition(xmlClass.getIncludedMethods(), each.getMethod().getMethodName())
+                // A repeated <include> schedules the method once for each tag.
+                xmlInclude != null
+                    ? xmlInclude.getIndex()
+                    : includePosition(xmlClass.getIncludedMethods(), method.getMethodName())
               };
       keys.put(each, key);
     }
