@@ -130,6 +130,9 @@ public class MethodInstance implements IMethodInstance {
         }
       };
 
+  /** The key of the methods whose test class has no {@code XmlTest}, in {@link #byXmlOrder}. */
+  private static final Object NO_XML_TEST = new Object();
+
   /**
    * Returns a comparator that sorts {@code methods} in the order of the XML file. {@code
    * PreserveOrderMethodInterceptor} sorts the methods of each {@code <test>} with it.
@@ -146,7 +149,7 @@ public class MethodInstance implements IMethodInstance {
    *   <li>Methods of a class with no {@code <class>} tag, for example a class that a
    *       {@code @Factory} created, come after the others.
    *   <li>Methods of different {@code <test>} tags keep the order of their first method in {@code
-   *       methods}.
+   *       methods}. Two {@code XmlTest} objects are two tags, even when they have the same name.
    * </ul>
    *
    * <p>A stable sort, such as {@link List#sort(Comparator)}, keeps the methods that this order does
@@ -161,17 +164,18 @@ public class MethodInstance implements IMethodInstance {
     // The key of a method: the order of its <test>, 1 when its class has no <class> tag, the index
     // of the <class> tag, the order of the class among the classes with that index, and the
     // position of its <include> tag.
-    Map<String, Integer> tests = new HashMap<>();
+    IdentityHashMap<Object, Integer> tests = new IdentityHashMap<>();
     Map<String, Integer> classes = new HashMap<>();
     IdentityHashMap<IMethodInstance, int[]> keys = new IdentityHashMap<>();
     for (IMethodInstance each : methods) {
       ITestClass testClass = Utils.requireTestClassOf(each.getMethod());
       XmlTest xmlTest = testClass.getXmlTest();
-      String testName = String.valueOf(xmlTest == null ? null : xmlTest.getName());
-      Integer test = tests.get(testName);
+      // By identity: two <test> tags can have the same name, and XmlTest.equals compares contents.
+      Object testKey = xmlTest == null ? NO_XML_TEST : xmlTest;
+      Integer test = tests.get(testKey);
       if (test == null) {
         test = tests.size();
-        tests.put(testName, test);
+        tests.put(testKey, test);
       }
       XmlClass xmlClass = testClass.getXmlClass();
       // All the classes with no <class> tag of one <test> share one key, so they keep their order.

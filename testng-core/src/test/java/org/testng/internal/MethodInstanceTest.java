@@ -125,6 +125,7 @@ public class MethodInstanceTest {
     XmlClassStub second = new XmlClassStub("A", 1, "a1");
     XmlClassStub first = new XmlClassStub("B", 0);
     XmlTestStub otherTest = new XmlTestStub("Other test");
+    XmlTestStub sameName = new XmlTestStub("Test");
     return new Object[][] {
       {
         "b runs only because of a dependency, so no <include> tag selects it",
@@ -163,6 +164,11 @@ public class MethodInstanceTest {
             method(test, first, "b1"),
             method(otherTest, first, "b2")),
         Arrays.asList("b2", "a1", "b1")
+      },
+      {
+        "two <test> tags with the same name stay in two blocks",
+        Arrays.asList(method(test, second, "a1"), method(sameName, first, "b1")),
+        Arrays.asList("a1", "b1")
       }
     };
   }
