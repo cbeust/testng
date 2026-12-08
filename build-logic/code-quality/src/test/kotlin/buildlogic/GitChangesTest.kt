@@ -10,6 +10,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.SkipException
+import org.testng.annotations.DataProvider
 import org.testng.annotations.Test
 
 /**
@@ -216,6 +217,95 @@ class GitChangesTest {
         }
     }
 
+    /**
+     * Vale reads the working tree, so a committed line must count at its line in the working tree.
+     * Here an uncommitted line above it moves it down by one.
+     */
+    @Test
+    fun aCommittedLineCountsAtItsLineInTheWorkingTree() {
+        Repo().use { repo ->
+            repo.write("guide.md", "One.", "Two.", "Three.")
+            repo.commit("base")
+            repo.git("checkout", "-q", "-b", "topic")
+            repo.write("guide.md", "One.", "Two.", "Three.", "Committed.")
+            repo.commit("change")
+            repo.write("guide.md", "Uncommitted.", "One.", "Two.", "Three.", "Committed.")
+
+            val changed = repo.changes().changedFiles("", listOf("master"))!!
+
+            val guide = repo.path("guide.md")
+            assertEquals(changed.addedLines[guide], setOf(1, 5))
+            assertFalse(changed.introduced("$guide:4:1:Rule:old"))
+            assertTrue(changed.introduced("$guide:5:1:Rule:committed"))
+        }
+    }
+
+    /** An added line `++ text` reads `+++ text` in the diff, and is still a line of the file. */
+    @Test
+    fun anAddedLineThatStartsWithPlusSignsIsNotAFileName() {
+        Repo().use { repo ->
+            repo.write("guide.md", "One.", "Two.", "Three.", "Four.")
+            repo.commit("base")
+            repo.git("checkout", "-q", "-b", "topic")
+            repo.write("guide.md", "One.", "++ example", "Two.", "Three.", "Four.", "New.")
+            repo.commit("change")
+
+            val changed = repo.changes().changedFiles("", listOf("master"))!!
+
+            assertEquals(changed.addedLines, mapOf(repo.path("guide.md") to setOf(2, 6)))
+        }
+    }
+
+    /** The configuration of the user must not change which lines count, nor where they are. */
+    @Test(dataProvider = "diffConfiguration")
+    fun theGitConfigurationDoesNotChangeTheAnswer(key: String, value: String) {
+        Repo().use { repo ->
+            repo.write("project/guide.md", "One.", "Two.", "Three.")
+            repo.commit("base")
+            repo.write("project/guide.md", "One.", "New.", "Two.", "New too.", "Three.")
+            repo.git("config", key, value)
+
+            val changed = repo.changes(from = "project").changedFiles("", listOf("master"))!!
+
+            val guide = repo.path("project/guide.md")
+            assertEquals(changed.paths, setOf(guide))
+            assertEquals(changed.addedLines, mapOf(guide to setOf(2, 4)))
+        }
+    }
+
+    @DataProvider(name = "diffConfiguration")
+    fun diffConfiguration(): Array<Array<Any>> =
+        arrayOf(
+            // Joins the two new lines, and the line between them, into one hunk.
+            arrayOf("diff.interHunkContext", "1"),
+            // Prints the paths relative to the directory git runs in.
+            arrayOf("diff.relative", "true"),
+            // Prints w/ instead of b/ in front of the path of the working tree.
+            arrayOf("diff.mnemonicPrefix", "true"),
+        )
+
+    @Test
+    fun aRequestedBaseRefWithNoHistoryInCommonFails() {
+        Repo().use { repo ->
+            repo.write("first.md", "One.")
+            repo.commit("first")
+            repo.git("checkout", "-q", "--orphan", "unrelated")
+            repo.write("other.md", "One.")
+            repo.commit("unrelated")
+            repo.git("checkout", "-q", "master")
+
+            val failure =
+                expectThrows(GradleException::class.java) {
+                    repo.changes().changedFiles("unrelated", listOf("master"))
+                }
+
+            assertEquals(
+                failure.message,
+                "writingStyleCheckChanges: base ref 'unrelated' has no history in common with HEAD.",
+            )
+        }
+    }
+
     @Test
     fun outsideAGitRepositoryTheAnswerIsNull() {
         Repo(init = false).use { repo ->
@@ -224,11 +314,17 @@ class GitChangesTest {
     }
 
     /**
-     * A throwaway git repository, on the default branch `master`. The configuration of the
-     * repository keeps the user's own git configuration out of the answers.
+     * A throwaway git repository, on the default branch `master`. Git reads neither the global nor
+     * the system configuration, so the user's own git configuration stays out of the answers.
      */
     private class Repo(init: Boolean = true) : AutoCloseable {
         private val dir: File = Files.createTempDirectory("git-changes").toFile().canonicalFile
+
+        /** The home directory of git, with an empty global configuration. */
+        private val home: File =
+            Files.createTempDirectory("git-changes-home").toFile().canonicalFile.also {
+                File(it, ".gitconfig").createNewFile()
+            }
 
         init {
             if (init) {
@@ -246,13 +342,25 @@ class GitChangesTest {
         /**
          * Runs [command] in [directory] the way [ValeCheck] does: its standard output when it exits
          * with 0, or null otherwise. Git looks for no repository above this one.
+         *
+         * A git hook sets `GIT_DIR` and `GIT_INDEX_FILE`, and with an absolute `GIT_DIR`, git
+         * would work on the repository that runs the tests. So git gets none of the `GIT_`
+         * variables of the build.
          */
         fun run(command: List<String>, directory: File = dir): String? {
             val process =
                 ProcessBuilder(command)
                     .directory(directory)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .apply { environment()["GIT_CEILING_DIRECTORIES"] = dir.parentFile.absolutePath }
+                    .apply {
+                        val environment = environment()
+                        environment.keys.removeIf { it.startsWith("GIT_") }
+                        environment["GIT_CEILING_DIRECTORIES"] = dir.parentFile.absolutePath
+                        environment["GIT_CONFIG_NOSYSTEM"] = "1"
+                        environment["GIT_CONFIG_GLOBAL"] = File(home, ".gitconfig").absolutePath
+                        environment["HOME"] = home.absolutePath
+                        environment["XDG_CONFIG_HOME"] = home.absolutePath
+                    }
                     .start()
             val output = process.inputStream.readBytes().toString(Charsets.UTF_8)
             return if (process.waitFor() == 0) output else null
@@ -291,6 +399,7 @@ class GitChangesTest {
 
         override fun close() {
             dir.deleteRecursively()
+            home.deleteRecursively()
         }
     }
 }

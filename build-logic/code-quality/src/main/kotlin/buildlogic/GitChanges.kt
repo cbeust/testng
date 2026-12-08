@@ -32,7 +32,12 @@ internal data class ChangedFiles(
 /**
  * Which lines a diff added, keyed by absolute path.
  *
- * `git diff -U0` prints `@@ -a,b +c,d @@` before each hunk. Everything from c to c+d-1 is new.
+ * `git diff -U0 --inter-hunk-context=0` prints `@@ -a,b +c,d @@` before each hunk. Everything from
+ * c to c+d-1 is new.
+ *
+ * The header of a file runs from its `diff --git` line to its first hunk. Only there does a line
+ * that starts with `+++ ` name the file. In a hunk, such a line is an added line that starts with
+ * `++`.
  */
 internal fun collectAddedLines(
     top: String,
@@ -40,15 +45,21 @@ internal fun collectAddedLines(
     into: MutableMap<String, MutableSet<Int>>,
 ) {
     var current: MutableSet<Int>? = null
+    var inHeader = false
     for (line in diff.lines()) {
         when {
-            line.startsWith("+++ ") -> {
+            line.startsWith("diff --git ") -> {
+                inHeader = true
+                current = null
+            }
+            inHeader && line.startsWith("+++ ") -> {
                 val path = line.removePrefix("+++ ").removePrefix("b/").trim()
                 current =
                     if (path == "/dev/null") null
                     else into.getOrPut(File(top, path).absolutePath) { mutableSetOf() }
             }
             line.startsWith("@@") -> {
+                inHeader = false
                 val spec = HUNK.find(line)?.groupValues ?: continue
                 val start = spec[1].toInt()
                 val count = spec[2].takeIf { it.isNotEmpty() }?.toInt() ?: 1
@@ -77,6 +88,24 @@ internal class GitChanges(
     // core.quotePath=false: by default git prints a path with a character outside ASCII in quotes,
     // with that character as octal escapes, and such a path names no file.
     private fun git(vararg args: String) = run(listOf("git", "-c", "core.quotePath=false") + args)
+
+    /**
+     * Runs `git diff` against [commit], with what the configuration of the user would otherwise
+     * change: the paths start at the top level (`diff.relative`), the path of the working tree
+     * starts with `b/` (`diff.mnemonicPrefix`, `diff.noprefix`), and hunks are not joined
+     * (`diff.interHunkContext`).
+     */
+    private fun diff(commit: String, vararg options: String) =
+        git(
+            "diff",
+            "--no-relative",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--inter-hunk-context=0",
+            "--diff-filter=ACMR",
+            *options,
+            commit,
+        )
 
     private fun exists(ref: String) = git("rev-parse", "--verify", "--quiet", ref) != null
 
@@ -122,26 +151,43 @@ internal class GitChanges(
             logger.warn("$taskName: not a git repository, checking the whole tree instead")
             return null
         }
-        val base =
+        // The commit where the branch left its base. Both diffs below compare the working tree
+        // against this one commit, so a base ref that moves in the meantime cannot split them.
+        val mergeBase =
             if (requested.isNotBlank()) {
                 // An explicitly requested ref that does not resolve must fail. Falling back would
                 // silently shrink the check, and this task is documented as a pre-commit gate.
-                requested.takeIf(::exists)
-                    ?: throw GradleException(
+                if (!exists(requested)) {
+                    throw GradleException(
                         "$taskName: base ref '$requested' does not resolve to a git ref."
                     )
+                }
+                git("merge-base", "HEAD", requested)?.trim()
+                    ?: throw GradleException(
+                        "$taskName: base ref '$requested' has no history in common with HEAD."
+                    )
             } else {
-                discoverBaseRef(baseRefs)
+                discoverBaseRef(baseRefs)?.let { git("merge-base", "HEAD", it)?.trim() }
             }
-        val paths = linkedSetOf<String>()
-        if (base != null) {
-            git("diff", "--name-only", "--diff-filter=ACMR", "$base...HEAD")?.let {
-                paths.addAll(it.toLines())
-            }
-        } else {
+        if (mergeBase == null) {
             logger.lifecycle("$taskName: no base branch found, comparing against the working tree only")
         }
-        git("diff", "--name-only", "--diff-filter=ACMR", "HEAD")?.let { paths.addAll(it.toLines()) }
+        // The working tree against the merge base holds the committed and the uncommitted changes,
+        // with the line numbers of the working tree, which are the ones Vale reports. Two diffs,
+        // one against the merge base and one against HEAD, would number the committed lines as in
+        // HEAD. With no base, the working tree is compared against HEAD.
+        val commit = mergeBase ?: "HEAD"
+        // A diff against the merge base that fails must not pass for one with no changes.
+        fun diffOrFail(vararg options: String) =
+            diff(commit, *options)
+                ?: if (mergeBase != null) {
+                    throw GradleException("$taskName: git diff against $mergeBase failed.")
+                } else {
+                    null
+                }
+
+        val paths = linkedSetOf<String>()
+        diffOrFail("--name-only")?.let { paths.addAll(it.toLines()) }
 
         // An untracked file is new in its entirety, so every line of it counts as added. Unlike git
         // diff, ls-files prints paths relative to the working directory unless asked otherwise.
@@ -151,14 +197,9 @@ internal class GitChanges(
             whole.add(File(top, it).absolutePath)
         }
 
-        // The same two diffs again with -U0, this time for the line numbers.
+        // The same diff again with -U0, this time for the line numbers.
         val added = mutableMapOf<String, MutableSet<Int>>()
-        if (base != null) {
-            git("diff", "-U0", "--diff-filter=ACMR", "$base...HEAD")?.let {
-                collectAddedLines(top, it, added)
-            }
-        }
-        git("diff", "-U0", "--diff-filter=ACMR", "HEAD")?.let { collectAddedLines(top, it, added) }
+        diffOrFail("-U0")?.let { collectAddedLines(top, it, added) }
 
         return ChangedFiles(
             paths = paths.map { File(top, it).absolutePath }.toSet(),

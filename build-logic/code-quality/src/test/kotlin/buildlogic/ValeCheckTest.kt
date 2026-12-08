@@ -17,13 +17,17 @@ class ValeCheckTest {
         val added = mutableMapOf<String, MutableSet<Int>>()
         val diff =
             """
+            diff --git a/one.md b/one.md
             +++ b/one.md
             @@ -1 +3 @@
             @@ -5,2 +8,3 @@ context
+            diff --git a/deleted.md b/deleted.md
             +++ b/deleted.md
             @@ -1,2 +0,0 @@
+            diff --git a/gone.md b/gone.md
             +++ /dev/null
             @@ -1 +9 @@
+            diff --git a/two.md b/two.md
             +++ b/two.md
             @@ -0,0 +1,2 @@
             """.trimIndent()
@@ -38,8 +42,8 @@ class ValeCheckTest {
     fun repeatedDiffsAccumulateAndMalformedHunksDoNotInventLines() {
         val top = File("test-repo").absolutePath
         val added = mutableMapOf<String, MutableSet<Int>>()
-        collectAddedLines(top, "+++ b/a.md\n@@ -0,0 +2 @@", added)
-        collectAddedLines(top, "+++ b/a.md\n@@ invalid @@\n@@ -0,0 +5,2 @@", added)
+        collectAddedLines(top, "diff --git a/a.md b/a.md\n+++ b/a.md\n@@ -0,0 +2 @@", added)
+        collectAddedLines(top, "diff --git a/a.md b/a.md\n+++ b/a.md\n@@ invalid @@\n@@ -0,0 +5,2 @@", added)
         assertEquals(added[File(top, "a.md").absolutePath], setOf(2, 5, 6))
     }
 
