@@ -9,6 +9,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
+import org.testng.SkipException
 import org.testng.annotations.Test
 
 /**
@@ -197,6 +198,25 @@ class GitChangesTest {
     }
 
     @Test
+    fun aPathWithACharacterOutsideAsciiNamesItsFile() {
+        Repo().use { repo ->
+            repo.write("café.md", "One.")
+            if (!repo.holds("café.md")) {
+                throw SkipException("The file system of this JVM cannot name a file café.md")
+            }
+            repo.commit("base")
+            repo.write("café.md", "One.", "Two.")
+            repo.write("ação.md", "One.")
+
+            val changed = repo.changes().changedFiles("", listOf("master"))!!
+
+            assertEquals(changed.paths, setOf(repo.path("café.md"), repo.path("ação.md")))
+            assertEquals(changed.addedLines[repo.path("café.md")], setOf(2))
+            assertEquals(changed.wholeFiles, setOf(repo.path("ação.md")))
+        }
+    }
+
+    @Test
     fun outsideAGitRepositoryTheAnswerIsNull() {
         Repo(init = false).use { repo ->
             assertNull(repo.changes().changedFiles("", listOf("master")))
@@ -255,6 +275,9 @@ class GitChangesTest {
         }
 
         fun path(relativePath: String): String = File(dir, relativePath).absolutePath
+
+        /** Tells whether the repository has a file with exactly the name [name]. */
+        fun holds(name: String): Boolean = dir.list().orEmpty().contains(name)
 
         /** A [GitChanges] that runs git in [from], a directory of the repository. */
         fun changes(from: String = "."): GitChanges {

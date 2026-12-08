@@ -74,7 +74,9 @@ internal class GitChanges(
     private val taskName: String,
     private val logger: Logger,
 ) {
-    private fun git(vararg args: String) = run(listOf("git") + args)
+    // core.quotePath=false: by default git prints a path with a character outside ASCII in quotes,
+    // with that character as octal escapes, and such a path names no file.
+    private fun git(vararg args: String) = run(listOf("git", "-c", "core.quotePath=false") + args)
 
     private fun exists(ref: String) = git("rev-parse", "--verify", "--quiet", ref) != null
 
