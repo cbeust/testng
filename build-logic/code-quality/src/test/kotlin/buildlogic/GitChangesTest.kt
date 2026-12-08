@@ -2,6 +2,7 @@ package buildlogic
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Paths
 import org.gradle.api.GradleException
 import org.gradle.api.logging.Logging
 import org.testng.Assert.assertEquals
@@ -85,6 +86,38 @@ class GitChangesTest {
             val renamed = repo.path("new-name.md")
             assertEquals(changed.paths, setOf(renamed))
             assertEquals(changed.addedLines[renamed], setOf(3))
+        }
+    }
+
+    /**
+     * A branch that replaces a symlink with a regular file changes the type of the path, and git
+     * reports it as `T`. Its lines count as in any other changed file, committed or not.
+     */
+    @Test
+    fun aSymlinkThatBecomesARegularFileCounts() {
+        Repo().use { repo ->
+            repo.write("target.md", "One.", "Two.")
+            val guide = File(repo.path("guide.md")).toPath()
+            try {
+                Files.createSymbolicLink(guide, Paths.get("target.md"))
+            } catch (e: Exception) {
+                throw SkipException("The file system of this JVM cannot hold a symlink: $e")
+            }
+            // Where core.symlinks is false, git add keeps the symlink mode of a path that has
+            // become a regular file.
+            repo.git("config", "core.symlinks", "true")
+            repo.commit("base")
+            repo.git("checkout", "-q", "-b", "topic")
+            Files.delete(guide)
+            repo.write("guide.md", "One.", "Two.")
+            repo.commit("replace the symlink with a file")
+            repo.write("guide.md", "One.", "Two.", "Uncommitted.")
+
+            val changed = repo.changes().changedFiles("", listOf("master"))!!
+
+            val path = repo.path("guide.md")
+            assertEquals(changed.paths, setOf(path))
+            assertEquals(changed.addedLines, mapOf(path to setOf(1, 2, 3)))
         }
     }
 

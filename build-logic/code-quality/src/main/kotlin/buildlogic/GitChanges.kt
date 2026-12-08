@@ -94,6 +94,9 @@ internal class GitChanges(
      * change: the paths start at the top level (`diff.relative`), the path of the working tree
      * starts with `b/` (`diff.mnemonicPrefix`, `diff.noprefix`), and hunks are not joined
      * (`diff.interHunkContext`).
+     *
+     * The filter keeps type changes (`T`): a symlink that the branch replaced with a regular file.
+     * Git prints one as the deletion of the old path followed by the new file.
      */
     private fun diff(commit: String, vararg options: String) =
         git(
@@ -102,7 +105,7 @@ internal class GitChanges(
             "--src-prefix=a/",
             "--dst-prefix=b/",
             "--inter-hunk-context=0",
-            "--diff-filter=ACMR",
+            "--diff-filter=ACMRT",
             *options,
             commit,
         )
