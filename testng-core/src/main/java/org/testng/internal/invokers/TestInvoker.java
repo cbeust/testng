@@ -985,7 +985,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     } else {
       testResult.setStatus(holder.status);
       if (holder.status == ITestResult.FAILURE && !holder.handled) {
-        int count = failure.count.getAndIncrement();
+        int count = failure.count.incrementAndGet();
         if (testMethod.isDataDriven()) {
           String key = Arrays.toString(testResult.getParameters());
           count = failure.counter.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
@@ -1376,7 +1376,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           }
         }
       } else {
-        handleException(ite, tm, testResult, failure.count.getAndIncrement());
+        handleException(ite, tm, testResult, failure.count.incrementAndGet());
         holder.handled = true;
         status = testResult.getStatus();
       }
