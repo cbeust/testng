@@ -1,6 +1,5 @@
 import buildlogic.VerifyTestExecution
 import buildlogic.registerOptionalFeatureVariants
-import buildlogic.testTaskExcluded
 
 plugins {
     id("testng.java-library")
@@ -90,6 +89,7 @@ val memoryTest by
 // failure that check exists to catch, arriving by a different route. It shares
 // execution-known-silent.txt because the memory suite has no silent classes and one list is one
 // place to look; an entry there would have to name a class of this suite to affect it.
+// testng.test-execution makes check depend on it, unless the command line excludes the test task.
 val verifyMemoryTestExecution by
     tasks.registering(VerifyTestExecution::class) {
         description = "Verifies the memory suite ran every class it names, and did not change"
@@ -102,14 +102,6 @@ val verifyMemoryTestExecution by
         results.set(layout.buildDirectory.dir("test-results/memoryTest"))
         update.set(providers.gradleProperty("updateExecutionInventory").map { true }.orElse(false))
     }
-
-// With `-x test`, check leaves out the memory suite too, so that `./gradlew build -x test` neither
-// compiles nor runs a test. See testTaskExcluded.
-if (!testTaskExcluded) {
-    tasks.check {
-        dependsOn(verifyMemoryTestExecution)
-    }
-}
 
 // Prints what FileStringBuffer.toWriter allocates for a buffer that never spilled, so a change to it
 // can be measured on both revisions (GITHUB-3628). Nothing depends on it: the counts depend on the

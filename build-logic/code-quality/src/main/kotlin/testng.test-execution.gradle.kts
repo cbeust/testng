@@ -28,10 +28,13 @@ val verifyTestExecution = tasks.register<VerifyTestExecution>("verifyTestExecuti
 // `./gradlew build -x test` builds without the tests. Gradle still runs verifyTestExecution, which
 // depends on the excluded test task, and on a clean tree it fails for want of results to read.
 // `-x test` does not reach the tests of build-logic either, as they belong to an included build.
-// So with `-x test`, check depends on neither. See testTaskExcluded.
+// So when the command line excludes the test task of this project, check depends on neither. See
+// testTaskExcluded.
 if (!project.testTaskExcluded) {
     tasks.check {
-        dependsOn(verifyTestExecution)
+        // Every VerifyTestExecution of the project: verifyTestExecution, and the one of the memory
+        // suite that testng-core registers. Each depends on the test task whose results it reads.
+        dependsOn(tasks.withType<VerifyTestExecution>())
         // The rules VerifyTestExecution applies have their own tests, because a wrong answer there
         // is silent both ways: a real defect waved through, or a green branch turned red for
         // nothing. An included build runs no task on its own, so check has to ask, or CI would
