@@ -3,8 +3,12 @@ package org.testng.invocationcount.issue939;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.TestNG;
@@ -19,6 +23,10 @@ import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.DataD
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.EvenInvocationsFailOfFiveAtNinetyPercent;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.EvenInvocationsFailOfFiveAtNinetyPercentInAPool;
 import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.OneFailsOfFourAtFiftyPercentInAPool;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.RowsThatPrintAlikeAllFailOfTwoAtFiftyPercent;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInAPool;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.TwoRowsAllFailOfTwoAtFiftyPercent;
+import org.testng.invocationcount.samples.issue939.SuccessPercentageSample.TwoRowsAllFailOfTwoAtFiftyPercentInAPool;
 import test.SimpleBaseTest;
 
 public class IssueTest extends SimpleBaseTest {
@@ -82,6 +90,58 @@ public class IssueTest extends SimpleBaseTest {
         List.of(WITHIN, WITHIN, FAILURE, FAILURE)
       },
     };
+  }
+
+  @Test(dataProvider = "rows", description = "GITHUB-939")
+  public void eachRowCountsItsOwnFailures(Class<?> sample, List<String> rows) {
+    TestNG testng = create(sample);
+    RowCallbacks callbacks = new RowCallbacks();
+    testng.addListener(callbacks);
+    testng.run();
+    // 2 invocations at 50% allow each row one failure.
+    assertThat(callbacks.byRow).containsOnlyKeys(rows);
+    assertThat(callbacks.byRow)
+        .allSatisfy(
+            (row, outcomes) -> assertThat(outcomes).containsExactlyInAnyOrder(WITHIN, FAILURE));
+  }
+
+  @DataProvider(name = "rows")
+  public Object[][] rows() {
+    return new Object[][] {
+      {TwoRowsAllFailOfTwoAtFiftyPercent.class, List.of("a | c", "b | d")},
+      {RowsThatPrintAlikeAllFailOfTwoAtFiftyPercent.class, List.of("a, b | c", "a | b, c")},
+      // Each invocation runs as a clone of the method, so the clones share the count of each row.
+      {TwoRowsAllFailOfTwoAtFiftyPercentInAPool.class, List.of("a | c", "b | d")},
+      {RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInAPool.class, List.of("a, b | c", "a | b, c")},
+    };
+  }
+
+  /** Records the outcomes of each row, by its parameters. */
+  private static class RowCallbacks implements ITestListener {
+    private final Map<String, List<String>> byRow = new ConcurrentHashMap<>();
+
+    @Override
+    public void onTestSuccess(ITestResult result) {
+      add(result, SUCCESS);
+    }
+
+    @Override
+    public void onTestFailure(ITestResult result) {
+      add(result, FAILURE);
+    }
+
+    @Override
+    public void onTestFailedButWithinSuccessPercentage(ITestResult result) {
+      add(result, WITHIN);
+    }
+
+    private void add(ITestResult result, String outcome) {
+      String row =
+          Arrays.stream(result.getParameters())
+              .map(String::valueOf)
+              .collect(Collectors.joining(" | "));
+      byRow.computeIfAbsent(row, k -> Collections.synchronizedList(new ArrayList<>())).add(outcome);
+    }
   }
 
   private static class Callbacks implements ITestListener {

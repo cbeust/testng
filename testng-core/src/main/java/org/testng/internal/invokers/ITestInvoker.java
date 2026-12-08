@@ -31,7 +31,8 @@ public interface ITestInvoker {
      */
     long ignoredFailureMark = IConfigInvoker.NO_IGNORED_FAILURES;
 
-    final Map<String, AtomicInteger> counter = new HashMap<>();
+    /** The failures of each row of a data-driven method. */
+    final Map<Object, AtomicInteger> counter = new HashMap<>();
   }
 
   List<ITestResult> invokeTestMethods(

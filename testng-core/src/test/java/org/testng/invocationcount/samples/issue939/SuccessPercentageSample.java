@@ -13,6 +13,17 @@ public class SuccessPercentageSample {
     return new Object[][] {{"row"}};
   }
 
+  @DataProvider(name = "twoRows")
+  public static Object[][] twoRows() {
+    return new Object[][] {{"a", "c"}, {"b", "d"}};
+  }
+
+  /** Two rows whose parameters print alike: each reads [a, b, c]. */
+  @DataProvider(name = "rowsThatPrintAlike")
+  public static Object[][] rowsThatPrintAlike() {
+    return new Object[][] {{"a, b", "c"}, {"a", "b, c"}};
+  }
+
   /** The class of GITHUB-939: invocations 2 and 4 fail, so 3 of the 5 invocations succeed. */
   public static class EvenInvocationsFailOfFiveAtNinetyPercent {
     private int invocation = 0;
@@ -110,6 +121,53 @@ public class SuccessPercentageSample {
         dataProviderClass = SuccessPercentageSample.class)
     public void allFail(String row) {
       fail("Every invocation of " + row + " fails");
+    }
+  }
+
+  /** 2 invocations at 50% allow each row one failure. */
+  public static class TwoRowsAllFailOfTwoAtFiftyPercent {
+    @Test(
+        invocationCount = 2,
+        successPercentage = 50,
+        dataProvider = "twoRows",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String first, String second) {
+      fail("Every invocation of " + first + " | " + second + " fails");
+    }
+  }
+
+  public static class RowsThatPrintAlikeAllFailOfTwoAtFiftyPercent {
+    @Test(
+        invocationCount = 2,
+        successPercentage = 50,
+        dataProvider = "rowsThatPrintAlike",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String first, String second) {
+      fail("Every invocation of " + first + " | " + second + " fails");
+    }
+  }
+
+  public static class TwoRowsAllFailOfTwoAtFiftyPercentInAPool {
+    @Test(
+        invocationCount = 2,
+        threadPoolSize = 2,
+        successPercentage = 50,
+        dataProvider = "twoRows",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String first, String second) {
+      fail("Every invocation of " + first + " | " + second + " fails");
+    }
+  }
+
+  public static class RowsThatPrintAlikeAllFailOfTwoAtFiftyPercentInAPool {
+    @Test(
+        invocationCount = 2,
+        threadPoolSize = 2,
+        successPercentage = 50,
+        dataProvider = "rowsThatPrintAlike",
+        dataProviderClass = SuccessPercentageSample.class)
+    public void allFail(String first, String second) {
+      fail("Every invocation of " + first + " | " + second + " fails");
     }
   }
 }

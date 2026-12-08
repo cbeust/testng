@@ -805,7 +805,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // barrier for every parallel invocation (GITHUB-426).
     invokeTimeOnlyConfigurations(testMethod, parameters, true);
     // The invocations share the failures that the successPercentage allows the method.
-    PooledFailures failures = new PooledFailures(testMethod.getInvocationCount());
+    PooledFailures failures = new PooledFailures(testMethod);
     clones.forEach(clone -> m_pooledFailures.put(clone, failures));
     List<ITestResult> results;
     try {
@@ -1010,8 +1010,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
   /**
    * Counts a failure of {@code testMethod} and classifies it against the successPercentage. A
-   * data-driven method counts the failures of each row. An invocation of a method with a
-   * threadPoolSize counts with the other invocations of the method, against its invocationCount.
+   * data-driven method counts the failures of each row, by its index in the data provider. An
+   * invocation of a method with a threadPoolSize counts with the other invocations of the method,
+   * against its invocationCount.
    */
   private void handleFailure(
       Throwable throwable,
@@ -1019,19 +1020,31 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       ITestResult testResult,
       FailureContext failure) {
     int count = failure.count.incrementAndGet();
-    Map<String, AtomicInteger> counter = failure.counter;
+    Map<Object, AtomicInteger> counter = failure.counter;
     int invocationCount = testMethod.getInvocationCount();
+    boolean dataDriven = testMethod.isDataDriven();
     PooledFailures pooled = m_pooledFailures.get(testMethod);
     if (pooled != null) {
       count = pooled.count.incrementAndGet();
       counter = pooled.counter;
       invocationCount = pooled.invocationCount;
+      dataDriven = pooled.dataDriven;
     }
-    if (testMethod.isDataDriven()) {
-      String key = Arrays.toString(testResult.getParameters());
-      count = counter.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
+    if (dataDriven) {
+      count =
+          counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger()).incrementAndGet();
     }
     handleException(throwable, testMethod, testResult, count, invocationCount);
+  }
+
+  /**
+   * The row of a result of a data-driven method: its index in the data provider. Two rows can print
+   * alike, so their parameters as text would merge them. A result without an index falls back to
+   * that text.
+   */
+  private static Object rowOf(ITestResult testResult) {
+    int index = testResult.getParameterIndex();
+    return index >= 0 ? (Object) index : Arrays.toString(testResult.getParameters());
   }
 
   /** The failures of the invocations of a method with a threadPoolSize. */
@@ -1040,11 +1053,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     /** The invocationCount of the method. Each invocation runs as a clone with 1. */
     final int invocationCount;
 
-    final AtomicInteger count = new AtomicInteger();
-    final Map<String, AtomicInteger> counter = new ConcurrentHashMap<>();
+    /**
+     * Whether the method has a data provider. A clone does not say so: {@code TestNGMethod.clone()}
+     * does not copy it.
+     */
+    final boolean dataDriven;
 
-    PooledFailures(int invocationCount) {
-      this.invocationCount = invocationCount;
+    final AtomicInteger count = new AtomicInteger();
+    final Map<Object, AtomicInteger> counter = new ConcurrentHashMap<>();
+
+    PooledFailures(ITestNGMethod testMethod) {
+      this.invocationCount = testMethod.getInvocationCount();
+      this.dataDriven = testMethod.isDataDriven();
     }
   }
 

@@ -107,7 +107,7 @@ class BaseInvoker {
    * succeed.
    *
    * <p>{@code failureCount} is the number of failures of the method so far, this one included. For
-   * a data-driven method, it is the number of failures with the same parameters.
+   * a data-driven method, it is the number of failures of the same row.
    */
   protected void handleException(
       Throwable throwable, ITestNGMethod testMethod, ITestResult testResult, int failureCount) {
