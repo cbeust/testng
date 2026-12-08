@@ -27,7 +27,7 @@ class ValeCheckTest {
             +++ b/two.md
             @@ -0,0 +1,2 @@
             """.trimIndent()
-        task().collectAddedLines(top, diff, added)
+        collectAddedLines(top, diff, added)
         assertEquals(added[File(top, "one.md").absolutePath], setOf(3, 8, 9, 10))
         assertEquals(added[File(top, "two.md").absolutePath], setOf(1, 2))
         assertTrue(added[File(top, "deleted.md").absolutePath]!!.isEmpty())
@@ -38,9 +38,8 @@ class ValeCheckTest {
     fun repeatedDiffsAccumulateAndMalformedHunksDoNotInventLines() {
         val top = File("test-repo").absolutePath
         val added = mutableMapOf<String, MutableSet<Int>>()
-        val check = task()
-        check.collectAddedLines(top, "+++ b/a.md\n@@ -0,0 +2 @@", added)
-        check.collectAddedLines(top, "+++ b/a.md\n@@ invalid @@\n@@ -0,0 +5,2 @@", added)
+        collectAddedLines(top, "+++ b/a.md\n@@ -0,0 +2 @@", added)
+        collectAddedLines(top, "+++ b/a.md\n@@ invalid @@\n@@ -0,0 +5,2 @@", added)
         assertEquals(added[File(top, "a.md").absolutePath], setOf(2, 5, 6))
     }
 

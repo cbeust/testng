@@ -21,14 +21,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
-private fun String.toLines() = lines().map(String::trim).filter(String::isNotEmpty)
-
 private val isWindows = System.getProperty("os.name").startsWith("Windows")
-
-private val HUNK = Regex("""^@@ -\S+ \+(\d+)(?:,(\d+))? @@""")
-
-/** `<absolute path>:<line>:<col>:<Rule>:<message>`, as printed by `--output=line`. */
-private val FINDING = Regex("""^(.*?):(\d+):\d+:""")
 
 /**
  * Windows caps a command line at 32767 characters, and the whole tree is roughly 278 KB of paths.
@@ -47,24 +40,6 @@ private const val MAX_ARGUMENT_CHARS = 8000
  * decides for itself is an input: which files, which rules, which base branches, and what to say
  * in the summary. Nothing here knows about the project that uses it.
  */
-/** What a branch touched: which files, and which lines within them are new. */
-internal data class ChangedFiles(
-    val paths: Set<String>,
-    val addedLines: Map<String, Set<Int>>,
-    val wholeFiles: Set<String>,
-) {
-    /**
-     * Matches CI's `filter_mode: added`. A finding counts only when it sits on a line this
-     * change introduced.
-     */
-    fun introduced(finding: String): Boolean {
-        val match = FINDING.find(finding) ?: return true
-        val path = match.groupValues[1]
-        if (path in wholeFiles) return true
-        return match.groupValues[2].toInt() in (addedLines[path] ?: emptySet())
-    }
-}
-
 abstract class ValeCheck : DefaultTask() {
     @get:Inject abstract val execOperations: ExecOperations
 
@@ -129,119 +104,6 @@ abstract class ValeCheck : DefaultTask() {
             }
         }
         return if (result.getOrNull()?.exitValue == 0) out.toString(Charsets.UTF_8.name()) else null
-    }
-
-    private fun git(vararg args: String) = run(listOf("git") + args)
-
-    private fun exists(ref: String) = git("rev-parse", "--verify", "--quiet", ref) != null
-
-    /**
-     * The base to compare against.
-     *
-     * Taking the first ref that exists is wrong. On a fork, the copy of the upstream branch is
-     * often far behind the real one. Measured on one branch: the stale ref widened the diff from
-     * 20 files to 483.
-     *
-     * Ancestry decides it, not commit dates. A merge base that has every other merge base as an
-     * ancestor is the closest one to HEAD, and unlike a timestamp that survives rebases, grafted
-     * history and a rewritten committer date.
-     */
-    private fun discoverBaseRef(): String? {
-        val bases =
-            baseRefs.get().filter(::exists).mapNotNull { ref ->
-                git("merge-base", "HEAD", ref)?.trim()?.let { ref to it }
-            }
-        if (bases.isEmpty()) return null
-        val closest =
-            bases.firstOrNull { (_, candidate) ->
-                bases.all { (_, other) ->
-                    other == candidate ||
-                        run(listOf("git", "merge-base", "--is-ancestor", other, candidate)) != null
-                }
-            }
-        // No candidate dominates, so the refs have diverged. Fall back to declaration order.
-        return (closest ?: bases.first()).first
-    }
-
-    /**
-     * Which lines a diff added, keyed by absolute path.
-     *
-     * `git diff -U0` prints `@@ -a,b +c,d @@` before each hunk. Everything from c to c+d-1 is new.
-     */
-    internal fun collectAddedLines(
-        top: String,
-        diff: String,
-        into: MutableMap<String, MutableSet<Int>>,
-    ) {
-        var current: MutableSet<Int>? = null
-        for (line in diff.lines()) {
-            when {
-                line.startsWith("+++ ") -> {
-                    val path = line.removePrefix("+++ ").removePrefix("b/").trim()
-                    current =
-                        if (path == "/dev/null") null
-                        else into.getOrPut(File(top, path).absolutePath) { mutableSetOf() }
-                }
-                line.startsWith("@@") -> {
-                    val spec = HUNK.find(line)?.groupValues ?: continue
-                    val start = spec[1].toInt()
-                    val count = spec[2].takeIf { it.isNotEmpty() }?.toInt() ?: 1
-                    if (count > 0) current?.addAll(start until start + count)
-                }
-            }
-        }
-    }
-
-    /** Paths this branch touched: committed against the base, plus anything not committed yet. */
-    private fun changedPaths(requested: String): ChangedFiles? {
-        // git prints paths relative to the top level, which is not always the Gradle root.
-        val top = git("rev-parse", "--show-toplevel")?.trim()
-        if (top == null) {
-            logger.warn("$name: not a git repository, checking the whole tree instead")
-            return null
-        }
-        val base =
-            if (requested.isNotBlank()) {
-                // An explicitly requested ref that does not resolve must fail. Falling back would
-                // silently shrink the check, and this task is documented as a pre-commit gate.
-                requested.takeIf(::exists)
-                    ?: throw GradleException(
-                        "$name: base ref '$requested' does not resolve to a git ref."
-                    )
-            } else {
-                discoverBaseRef()
-            }
-        val paths = linkedSetOf<String>()
-        if (base != null) {
-            git("diff", "--name-only", "--diff-filter=ACMR", "$base...HEAD")?.let {
-                paths.addAll(it.toLines())
-            }
-        } else {
-            logger.lifecycle("$name: no base branch found, comparing against the working tree only")
-        }
-        git("diff", "--name-only", "--diff-filter=ACMR", "HEAD")?.let { paths.addAll(it.toLines()) }
-
-        // An untracked file is new in its entirety, so every line of it counts as added.
-        val whole = mutableSetOf<String>()
-        git("ls-files", "--others", "--exclude-standard")?.toLines()?.forEach {
-            paths.add(it)
-            whole.add(File(top, it).absolutePath)
-        }
-
-        // The same two diffs again with -U0, this time for the line numbers.
-        val added = mutableMapOf<String, MutableSet<Int>>()
-        if (base != null) {
-            git("diff", "-U0", "--diff-filter=ACMR", "$base...HEAD")?.let {
-                collectAddedLines(top, it, added)
-            }
-        }
-        git("diff", "-U0", "--diff-filter=ACMR", "HEAD")?.let { collectAddedLines(top, it, added) }
-
-        return ChangedFiles(
-            paths = paths.map { File(top, it).absolutePath }.toSet(),
-            addedLines = added,
-            wholeFiles = whole,
-        )
     }
 
     /**
@@ -372,7 +234,7 @@ abstract class ValeCheck : DefaultTask() {
         // Narrow to what this branch touched, intersecting so the exclusions above still hold.
         var changed: ChangedFiles? = null
         if (changedSince.isPresent) {
-            changed = changedPaths(changedSince.get())
+            changed = GitChanges(::run, name, logger).changedFiles(changedSince.get(), baseRefs.get())
             changed?.let { c -> files = files.filter { it.absolutePath in c.paths } }
         }
 
