@@ -164,9 +164,9 @@ public class MethodGroupsHelper {
    * <ul>
    *   <li>A {@code dependsOnGroups} value is a regular expression. It adds the methods of each
    *       group that it matches.
-   *   <li>A {@code dependsOnMethods} value adds at most one method. That is the first method in
-   *       {@code allMethods} with exactly that qualified name. A regular expression adds no method
-   *       here (GITHUB-3679).
+   *   <li>A {@code dependsOnMethods} value uses the same candidate matching as {@link
+   *       MethodHelper#findDependedUponMethods(ITestNGMethod, ITestNGMethod[])}, without reporting
+   *       missing dependencies. It adds every eligible method that it matches.
    * </ul>
    *
    * @param includedMethods the methods to start from.
@@ -212,13 +212,11 @@ public class MethodGroupsHelper {
         } // groups
 
         // Add each method that this method depends on.
-        String[] mdu = m.getMethodsDependedUpon();
-        for (String tm : mdu) {
-          for (ITestNGMethod thisMethod : MethodGroupsHelper.findMethodsNamed(tm, m, allMethods)) {
-            if (!runningMethods.containsKey(thisMethod)) {
-              runningMethods.put(thisMethod, thisMethod);
-              newMethods.put(thisMethod, thisMethod);
-            }
+        for (ITestNGMethod thisMethod :
+            MethodHelper.matchDependedUponMethods(m, allMethods, m.getMethodsDependedUpon())) {
+          if (!runningMethods.containsKey(thisMethod)) {
+            runningMethods.put(thisMethod, thisMethod);
+            newMethods.put(thisMethod, thisMethod);
           }
         }
       } // methods
@@ -232,72 +230,6 @@ public class MethodGroupsHelper {
 
     outMethods.addAll(runningMethods.keySet());
     outGroups.addAll(runningGroups.keySet());
-  }
-
-  /**
-   * Returns the methods that a {@code dependsOnMethods} value names, so that they join the group
-   * closure the way the value brings its methods into a run with no filter. An exact match on the
-   * qualified name wins. Otherwise the value is a regular expression, resolved the way {@link
-   * MethodHelper#findDependedUponMethods} resolves it at run time: with a package prefix it matches
-   * the qualified name, without it the simple method name, and a value that names no method gets a
-   * second chance with the class of the method that carries the dependency in place of the class it
-   * names.
-   *
-   * @param tm the {@code dependsOnMethods} value, as {@code method} spells it
-   * @param method the method that carries the dependency
-   * @param allMethods the methods of the {@code <test>} to search
-   */
-  private static List<ITestNGMethod> findMethodsNamed(
-      String tm, ITestNGMethod method, List<ITestNGMethod> allMethods) {
-    List<ITestNGMethod> exact =
-        allMethods.stream()
-            .filter(m -> m.getQualifiedName().equals(tm))
-            .collect(Collectors.toList());
-    if (!exact.isEmpty()) {
-      return exact;
-    }
-    // Escapes $ in regexps as it is not meant for end - line matching, but inner class matches.
-    Pattern pattern = getPattern(tm.replace("$", "\\$"));
-    List<ITestNGMethod> matches =
-        matchMethodsNamed(pattern, tm.indexOf('.') != -1, tm, method, allMethods);
-    if (!matches.isEmpty()) {
-      return matches;
-    }
-    int lastIndex = tm.lastIndexOf('.');
-    if (lastIndex == -1) {
-      return matches;
-    }
-    Class<?> clazz =
-        method.getTestClass() != null
-            ? method.getTestClass().getRealClass()
-            : method.getRealClass();
-    return matchMethodsNamed(
-        getPattern(clazz.getName() + tm.substring(lastIndex)), true, tm, method, allMethods);
-  }
-
-  /**
-   * The methods of {@code allMethods} whose name the pattern matches: with a package prefix in the
-   * value, the qualified name of each method; without it, the simple method name. This is what
-   * {@code MethodHelper.matchMethod} compares at run time. Only the methods the value may name take
-   * part, the same eligibility {@code MethodHelper.findDependedUponMethods} applies to its
-   * candidates: a method of another nested test class stays out unless the value spells the binary
-   * name of its class (GITHUB-141).
-   */
-  private static List<ITestNGMethod> matchMethodsNamed(
-      Pattern pattern,
-      boolean usePackage,
-      String dependency,
-      ITestNGMethod dependant,
-      List<ITestNGMethod> allMethods) {
-    return allMethods.stream()
-        .filter(m -> MethodHelper.canBeNamedBy(dependency, m, dependant))
-        .filter(
-            m -> {
-              String name =
-                  usePackage ? m.getQualifiedName() : m.getConstructorOrMethod().getName();
-              return isMatch(pattern, name);
-            })
-        .collect(Collectors.toList());
   }
 
   /**
