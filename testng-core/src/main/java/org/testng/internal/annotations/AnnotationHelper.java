@@ -27,8 +27,9 @@ import org.testng.log4testng.Logger;
 import org.testng.xml.XmlTest;
 
 /**
- * Helper methods to find @Test and @Configuration tags. They minimize the amount of casting we need
- * to do.
+ * Static helpers that find TestNG annotations through an {@link IAnnotationFinder}. Each helper
+ * returns the type of the annotation, so the callers need no cast. The class also merges the
+ * configuration annotations of a method into one, and finds the test methods of a class.
  */
 public class AnnotationHelper {
   private static final Logger LOGGER = Logger.getLogger(AnnotationHelper.class);
@@ -61,31 +62,87 @@ public class AnnotationHelper {
           IBeforeMethod.class, IAfterMethod.class);
 
   private AnnotationHelper() {
-    // Utility class.defeat instantiation.
+    // Only static methods. Do not create an instance.
   }
 
+  /**
+   * Returns the {@code @Test} of a class. The default finder also looks at the superclasses, and
+   * returns the first one that it finds.
+   *
+   * @param finder finds the annotation.
+   * @param cls the class.
+   * @return the annotation, or {@code null} when there is none.
+   */
   public static @Nullable ITestAnnotation findTest(IAnnotationFinder finder, Class<?> cls) {
     return finder.findAnnotation(cls, ITestAnnotation.class);
   }
 
+  /**
+   * Returns the {@code @Test} of a method. The default finder does not look at the class.
+   *
+   * @param finder finds the annotation.
+   * @param m the method.
+   * @return the annotation, or {@code null} when the method has none.
+   */
   public static @Nullable ITestAnnotation findTest(IAnnotationFinder finder, Method m) {
     return finder.findAnnotation(m, ITestAnnotation.class);
   }
 
+  /**
+   * Returns the {@code @Test} of a test method. When the method has none, the default finder looks
+   * at the class that runs the method.
+   *
+   * @param finder finds the annotation.
+   * @param m the test method.
+   * @return the annotation, or {@code null} when there is none.
+   */
   public static @Nullable ITestAnnotation findTest(IAnnotationFinder finder, ITestNGMethod m) {
     return finder.findAnnotation(m, ITestAnnotation.class);
   }
 
+  /**
+   * Returns the {@code @Factory} of a method.
+   *
+   * @param finder finds the annotation.
+   * @param m the method.
+   * @return the annotation, or {@code null} when the method has none.
+   */
   public static @Nullable IFactoryAnnotation findFactory(IAnnotationFinder finder, Method m) {
     return finder.findAnnotation(m, IFactoryAnnotation.class);
   }
 
+  /**
+   * Returns the {@code @Factory} of a constructor.
+   *
+   * @param finder finds the annotation.
+   * @param c the constructor.
+   * @return the annotation, or {@code null} when the constructor has none.
+   */
   public static @Nullable IFactoryAnnotation findFactory(
       IAnnotationFinder finder, Constructor<?> c) {
     return finder.findAnnotation(c, IFactoryAnnotation.class);
   }
 
   /**
+   * Merges the configuration annotations of a method into one annotation.
+   *
+   * <p>A method can have more than one, for example {@code @BeforeSuite} and {@code @BeforeTest}.
+   * The result marks each kind that the method has. The shared settings, such as the groups and
+   * {@code alwaysRun}, come from the last annotation in this order:
+   *
+   * <ol>
+   *   <li>{@code @BeforeSuite}, then {@code @AfterSuite}
+   *   <li>{@code @BeforeTest}, then {@code @AfterTest}
+   *   <li>{@code @BeforeGroups}, then {@code @AfterGroups}
+   *   <li>{@code @BeforeClass}, then {@code @AfterClass}
+   *   <li>{@code @BeforeMethod}, then {@code @AfterMethod}
+   * </ol>
+   *
+   * <p>{@code ignoreFailure} comes from the last of {@code @BeforeTest}, {@code @BeforeClass} and
+   * {@code @BeforeMethod}.
+   *
+   * @param finder finds the annotations.
+   * @param m the method or constructor.
    * @return The configuration annotation carried by the method, or {@code null} when it carries
    *     none.
    */
@@ -143,6 +200,14 @@ public class AnnotationHelper {
     return result;
   }
 
+  /**
+   * Merges the configuration annotations of a method into one annotation. See {@link
+   * #findConfiguration(IAnnotationFinder, ConstructorOrMethod)}.
+   *
+   * @param finder finds the annotations.
+   * @param m the method.
+   * @return the merged annotation, or {@code null} when the method has no configuration annotation.
+   */
   public static @Nullable IConfigurationAnnotation findConfiguration(
       IAnnotationFinder finder, Method m) {
     return findConfiguration(finder, new ConstructorOrMethod(m));
@@ -221,24 +286,53 @@ public class AnnotationHelper {
     result.setPriority(bs.getPriority());
   }
 
+  /**
+   * Returns the TestNG annotation types. A class that has one of them, or has a method or
+   * constructor with one of them, is a test class.
+   *
+   * @return the list. It is shared, so do not change it.
+   */
   public static List<Class<? extends IAnnotation>> getAllAnnotations() {
     return ALL_ANNOTATIONS;
   }
 
-  /* Delegation method for creating the list of <CODE>ITestMethod</CODE>s to be analysed. */
+  /**
+   * Finds the test methods of a class and its superclasses, and creates a {@link TestNGMethod} for
+   * each one.
+   *
+   * <p>A method is a test method when it has the annotation. It is also one when it is public and
+   * not synthetic, its class has the annotation, and it has no {@code @Factory}, {@code @Test} or
+   * configuration annotation. The search skips these methods:
+   *
+   * <ul>
+   *   <li>A method with a configuration annotation, when its class has {@code @Test}. It stays a
+   *       configuration method only.
+   *   <li>A method that returns a value, unless the suite allows return values.
+   *   <li>A method with the Groovy annotation {@code groovy.transform.Internal}.
+   * </ul>
+   *
+   * <p>A method of a subclass hides a method of a superclass with the same name and parameter
+   * types. The result is in no set order. The methods have no test instance yet.
+   *
+   * @param objectFactory goes to each method that this method creates.
+   * @param rootClass the class to search first.
+   * @param annotationClass the annotation that marks a test method.
+   * @param annotationFinder finds the annotations.
+   * @param xmlTest the {@code <test>} that runs the methods.
+   * @return the test methods.
+   */
   public static ITestNGMethod[] findMethodsWithAnnotation(
       ITestObjectFactory objectFactory,
       Class<?> rootClass,
       Class<? extends IAnnotation> annotationClass,
       IAnnotationFinder annotationFinder,
       XmlTest xmlTest) {
-    // Keep a map of the methods we saw so that we ignore a method in a superclass if it's
-    // already been seen in a child class
+    // Keep the methods by name and parameter types. Then a method of a subclass hides the same
+    // method of a superclass.
     Map<String, ITestNGMethod> vResult = new HashMap<>();
 
     try {
       vResult = new HashMap<>();
-      //    Class[] classes = rootClass.getTestClasses();
       Class<?> cls = rootClass;
 
       Predicate<Class<?>> condition =
@@ -262,9 +356,7 @@ public class AnnotationHelper {
           if ((isPublic && hasClassAnnotation && !isSynthetic && !hasTestNGAnnotation)
               || hasMethodAnnotation) {
 
-            // Small hack to allow users to specify @Configuration classes even though
-            // a class-level @Test annotation is present.  In this case, don't count
-            // that method as a @Test
+            // A class-level @Test does not make a configuration method a test method too.
             if (isAnnotationPresent(annotationFinder, m, IConfigurationAnnotation.class)
                 && isAnnotationPresent(annotationFinder, cls, ITestAnnotation.class)) {
               Utils.log(
@@ -279,7 +371,7 @@ public class AnnotationHelper {
               continue;
             }
 
-            // Skip the method if it has a return type
+            // Skip a method that returns a value, unless the suite allows return values.
             if (m.getReturnType() != void.class && !xmlTest.getAllowReturnValues()) {
               Utils.log(
                   "",
@@ -304,7 +396,7 @@ public class AnnotationHelper {
                 key, k -> new TestNGMethod(objectFactory, m, annotationFinder, xmlTest, null));
           }
         } // for
-        // Now explore the superclass
+        // Then search the superclass.
         cls = cls.getSuperclass();
       } // while
 
@@ -314,6 +406,14 @@ public class AnnotationHelper {
     return vResult.values().toArray(new ITestNGMethod[0]);
   }
 
+  /**
+   * Returns a Java annotation of a class, or of its nearest superclass that has it. It reads the
+   * annotation directly, so no annotation transformer runs.
+   *
+   * @param annotationClass the Java annotation type.
+   * @param parameterClass the class to search first.
+   * @return the annotation, or {@code null} when no class has it.
+   */
   public static <A extends Annotation> @Nullable A findAnnotationSuperClasses(
       Class<A> annotationClass, Class<?> parameterClass) {
     Class<?> c = parameterClass;
@@ -361,8 +461,9 @@ public class AnnotationHelper {
   }
 
   /**
-   * @return A hashcode representing the name of this method and its parameters, but without its
-   *     class
+   * Returns a key made of the name of the method and its parameter types, without its class.
+   *
+   * @return the key.
    */
   private static String createMethodKey(Method m) {
     StringBuilder result = new StringBuilder(m.getName());

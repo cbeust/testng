@@ -128,6 +128,7 @@ bugtracker
 cbeust
 cedric
 charset
+cim
 cla
 classArray
 classListeners
@@ -235,6 +236,7 @@ includedMethods
 includeNested
 independentNode
 inFormat
+inheritGroups
 initializer
 injectables?
 injectionMethod
@@ -242,6 +244,7 @@ inlined
 inputStream
 instanceCount
 instanceId
+instanceMap
 instanceof
 ints
 invocationCount
@@ -348,6 +351,7 @@ packageName
 parallelization
 parallelMode
 param
+parameterClass
 parameterless
 parameterName
 parameterNames
@@ -384,6 +388,7 @@ retryAnalyzer
 returnCode
 returnType
 rewraps
+rootClass
 rootNode
 runInfo
 runnerFactory

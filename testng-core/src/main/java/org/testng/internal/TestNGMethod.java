@@ -18,7 +18,11 @@ import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlTest;
 
-/** This class represents a test method. */
+/**
+ * A test method: a method with {@code @Test}, or a public method of a class with {@code @Test}. It
+ * reads its settings from the {@code @Test} of the method, or of the class when the method has
+ * none.
+ */
 public class TestNGMethod extends BaseTestMethod {
 
   /** Shared for the same reason as {@link BaseTestMethod#EMPTY_STRING_ARRAY}. */
@@ -31,7 +35,17 @@ public class TestNGMethod extends BaseTestMethod {
   private CustomAttribute[] m_attributes = NO_ATTRIBUTES;
   private @Nullable IDataProviderMethod dataProviderMethod = null;
 
-  /** Constructs a <code>TestNGMethod</code> */
+  /**
+   * Creates the test method and reads its settings from {@code @Test} and from the {@code <test>}.
+   * The {@code <test>} gives the invocation numbers, and the description when {@code @Test} has
+   * none.
+   *
+   * @param objectFactory creates the objects that the method needs, such as its retry analyzer.
+   * @param method the test method.
+   * @param finder finds the {@code @Test} annotation.
+   * @param xmlTest the {@code <test>} that runs the method.
+   * @param instance the instance that runs the method, or {@code null} when there is none yet.
+   */
   public TestNGMethod(
       ITestObjectFactory objectFactory,
       Method method,
@@ -43,8 +57,8 @@ public class TestNGMethod extends BaseTestMethod {
   }
 
   /**
-   * Builds the method without initialising it from an {@link XmlTest}; {@link #clone()} copies the
-   * state across itself.
+   * Creates the method without reading {@code @Test} or the {@code <test>}. {@link #clone()} uses
+   * it and copies the settings itself.
    */
   private TestNGMethod(
       ITestObjectFactory objectFactory,
@@ -81,8 +95,8 @@ public class TestNGMethod extends BaseTestMethod {
         className = obj.getClass().getName();
       }
     } else {
-      // Lazy @Factory instance not created yet: a constructor factory produces exactly its
-      // declaring/real class, so use that instead of instantiating the instance to read its class.
+      // A lazy @Factory has not created the instance yet. Its factory is a constructor, so the
+      // class is the real class. Use it, so that TestNG does not create the instance to read it.
       className = getRealClass().getName();
     }
     setInvocationNumbers(xmlTest.getInvocationNumbers(className + "." + m_method.getName()));
@@ -166,7 +180,12 @@ public class TestNGMethod extends BaseTestMethod {
   }
 
   /**
-   * Clones the current <code>TestNGMethod</code> and its @BeforeMethod and @AfterMethod methods.
+   * Copies this method. TestNG runs each invocation of a method with a pool of threads on a copy.
+   * When the method has a test class, the copy gets a test class that wraps it, with copies of its
+   * {@code @BeforeMethod} and {@code @AfterMethod} methods.
+   *
+   * <p>The copy does not get all the settings. For example, it has no custom attributes
+   * (GITHUB-3704).
    *
    * @see org.testng.internal.BaseTestMethod#clone()
    */
@@ -182,8 +201,8 @@ public class TestNGMethod extends BaseTestMethod {
     clone.setXmlOccurrence(getXmlClass(), getXmlInclude(), getXmlOccurrenceIndex());
     ITestClass tc = getTestClass();
     if (tc != null) {
-      // Wrapping a test class this method has not been bound to yet would have thrown here.
-      // ConfigurationMethod.clone() already propagates the absence rather than wrapping it.
+      // A method that has no test class yet gives the copy no test class.
+      // ConfigurationMethod.clone() does the same.
       NoOpTestClass testClass = new NoOpTestClass(tc);
       testClass.setBeforeTestMethods(clone(tc.getBeforeTestMethods()));
       testClass.setAfterTestMethod(clone(tc.getAfterTestMethods()));
@@ -232,6 +251,11 @@ public class TestNGMethod extends BaseTestMethod {
     return dataProviderMethod;
   }
 
+  /**
+   * Sets the data provider that gives the parameters of this method.
+   *
+   * @param dataProviderMethod the data provider, or {@code null} for none.
+   */
   public void setDataProviderMethod(@Nullable IDataProviderMethod dataProviderMethod) {
     this.dataProviderMethod = dataProviderMethod;
   }
