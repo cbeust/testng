@@ -62,6 +62,25 @@ public class GraphTest {
     assertThat(t.getCycle().size()).isEqualTo(3);
   }
 
+  @Test(description = "GITHUB-3703")
+  public void cycleMessageShouldNameTheCycleNotAMethodThatOnlyDependsOnIt() {
+    Graph<String> g = new Graph<>(COMPARATOR);
+    g.addNode("a");
+    g.addNode("b");
+    g.addNode("c");
+
+    g.addPredecessor("a", "b");
+    g.addPredecessor("b", "c");
+    g.addPredecessor("c", "b");
+
+    assertThat(new Tarjan<>(g, "a").getCycle()).containsExactlyInAnyOrder("b", "c");
+    assertThatThrownBy(g::topologicalSort)
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("b")
+        .hasMessageContaining("c")
+        .hasMessageNotContaining("a\n");
+  }
+
   private Graph<String> createCyclicGraph() {
     Graph<String> g = new Graph<>(COMPARATOR);
     g.addNode("3");

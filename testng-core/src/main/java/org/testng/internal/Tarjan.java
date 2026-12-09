@@ -47,12 +47,19 @@ public class Tarjan<T> {
     }
 
     if (Objects.equals(m_lowlinks.get(start), visitedNodes.get(start))) {
-      m_cycle = new ArrayList<>();
+      List<T> component = new ArrayList<>();
       T n;
       do {
         n = stack.pop();
-        m_cycle.add(n);
+        component.add(n);
       } while (!n.equals(start));
+      // A node that is alone in its component is not a cycle, unless it depends on itself. Keep
+      // the first cycle that the search completes, so that a node that only depends on a cycle
+      // does not replace it.
+      boolean isCycle = component.size() > 1 || graph.getPredecessors(start).contains(start);
+      if (isCycle && m_cycle.isEmpty()) {
+        m_cycle = component;
+      }
     }
   }
 
