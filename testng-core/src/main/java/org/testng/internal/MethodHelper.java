@@ -219,13 +219,20 @@ public class MethodHelper {
         if (!foundAtLeastAMethod && fullyQualifiedRegexp.indexOf('.') != -1) {
           // Put the name of the test class in place of the class name in the value, and try
           // again. Each method goes by the name of its test class here, also a method that it
-          // inherits.
-          String newMethodName = withTestClassName(fullyQualifiedRegexp, effectiveTestClass(m));
+          // inherits. A value that names another class keeps the names above, so that a method
+          // that the test class inherits does not take the place of the method of that class.
+          Class<?> testClass = effectiveTestClass(m);
+          String newMethodName = withTestClassName(fullyQualifiedRegexp, testClass);
+          boolean namesAnotherClass =
+              classNamedBy(fullyQualifiedRegexp, testClass) == null
+                  && hasClassPart(fullyQualifiedRegexp);
           results =
               matchMethod(
                   candidates,
                   newMethodName,
-                  each -> effectiveTestClass(each).getName() + "." + each.getMethodName());
+                  namesAnotherClass
+                      ? nameOf
+                      : each -> effectiveTestClass(each).getName() + "." + each.getMethodName());
           foundAtLeastAMethod = results.foundAtLeastAMethod;
           vResult.addAll(results.matchedMethods);
         }
@@ -272,19 +279,35 @@ public class MethodHelper {
    */
   private static String withTestClassName(String dependency, Class<?> testClass) {
     String methodPart = dependency;
+    Class<?> named = classNamedBy(dependency, testClass);
+    if (named != null) {
+      methodPart = dependency.substring(named.getName().length() + 1);
+    } else if (hasClassPart(dependency)) {
+      methodPart = dependency.substring(dependency.lastIndexOf('.') + 1);
+    }
+    return Pattern.quote(testClass.getName() + ".") + methodPart.replace("$", "\\$");
+  }
+
+  /**
+   * Returns {@code testClass}, or the superclass of it, whose name {@code dependency} starts with,
+   * followed by a dot. Returns {@code null} when the value starts with the name of none of them.
+   */
+  private static @Nullable Class<?> classNamedBy(String dependency, Class<?> testClass) {
     Class<?> named = testClass;
     while (named != null && !dependency.startsWith(named.getName() + ".")) {
       named = named.getSuperclass();
     }
-    if (named != null) {
-      methodPart = dependency.substring(named.getName().length() + 1);
-    } else {
-      String afterLastDot = dependency.substring(dependency.lastIndexOf('.') + 1);
-      if (!STARTS_WITH_QUANTIFIER.matcher(afterLastDot).lookingAt()) {
-        methodPart = afterLastDot;
-      }
-    }
-    return Pattern.quote(testClass.getName() + ".") + methodPart.replace("$", "\\$");
+    return named;
+  }
+
+  /**
+   * Returns whether everything before the last dot of {@code dependency} is a class part. A
+   * quantifier after that dot, as in the pattern {@code init.*}, makes the dot part of the pattern,
+   * and the value then has no class part.
+   */
+  private static boolean hasClassPart(String dependency) {
+    String afterLastDot = dependency.substring(dependency.lastIndexOf('.') + 1);
+    return !STARTS_WITH_QUANTIFIER.matcher(afterLastDot).lookingAt();
   }
 
   /**

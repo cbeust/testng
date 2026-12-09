@@ -14,9 +14,11 @@ import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.dependent.samples.pattern.DependsOnOtherClassSample;
 import org.testng.dependent.samples.pattern.InheritedPatternSample;
 import org.testng.dependent.samples.pattern.InheritedThroughTestClassSample;
 import org.testng.dependent.samples.pattern.NestedOverrideOwner;
+import org.testng.dependent.samples.pattern.OtherSetupSample;
 import org.testng.dependent.samples.pattern.PatternOverrideSample;
 import org.testng.dependent.samples.pattern.PatternSample;
 import org.testng.dependent.samples.pattern.PatternWithDependantSample;
@@ -28,7 +30,9 @@ import test.SimpleBaseTest;
  * the test class in place of its class part (GITHUB-949). The class part is not always everything
  * before the last dot: a pattern such as {@code init.*} has none, a pattern can follow the name of
  * a superclass, and the name of a nested class has a {@code $}. The retry names each method by the
- * test class, so it also finds the methods that the test class inherits.
+ * test class, so it also finds the methods that the test class inherits. It does not for a value
+ * that names another class: an inherited method of the same name must not take the place of the
+ * method of that class.
  */
 public class DependsOnMethodsPatternTest extends SimpleBaseTest {
 
@@ -91,6 +95,17 @@ public class DependsOnMethodsPatternTest extends SimpleBaseTest {
     assertThat(names(run.results.getFailedTests()))
         .containsExactly("PatternOverrideSample.unrelated");
     assertThat(run.results.getSkippedTests()).isEmpty();
+  }
+
+  @Test
+  public void valueForAnotherClassDoesNotNameAMethodThatTheTestClassInherits() {
+    Run run = new Run(DependsOnOtherClassSample.class, OtherSetupSample.class);
+    assertThat(run.dependenciesOf("run")).containsExactly("OtherSetupSample.setup");
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactly(
+            "OtherSetupSample.setup",
+            "DependsOnOtherClassSample.run",
+            "DependsOnOtherClassSample.setup");
   }
 
   @Test
