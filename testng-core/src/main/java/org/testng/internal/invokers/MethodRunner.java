@@ -91,8 +91,12 @@ public class MethodRunner implements IMethodRunner {
           result.addAll(tmpResults);
         } else {
           List<ITestResult> retryResults = new ArrayList<>();
-          failure =
+          FailureContext retried =
               testInvoker.retryFailed(tmArguments, retryResults, failure.count.get(), context);
+          // The context came from the caller, which keeps it for the next invocations of the
+          // method: they count on from the failures of the retry.
+          failure.count.set(retried.count.get());
+          failure = retried;
           result.addAll(retryResults);
         }
 

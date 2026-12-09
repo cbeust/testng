@@ -44,6 +44,7 @@ import test.retryAnalyzer.issue2798.TestClassSample;
 import test.retryAnalyzer.issue3231.InvocationCountRetrySample;
 import test.retryAnalyzer.issue3231.MutationSample;
 import test.retryAnalyzer.issue3231.RetryLimitSample;
+import test.retryAnalyzer.successpercentage.RetriedInvocationsSample;
 
 public class RetryAnalyzerTest extends SimpleBaseTest {
 
@@ -54,6 +55,30 @@ public class RetryAnalyzerTest extends SimpleBaseTest {
     tng.run();
     // 2 invocations * 2 attempts each = 4 total calls
     assertThat(InvocationCountRetrySample.invocationCount.get()).isEqualTo(4);
+  }
+
+  @Test(description = "The failures of a retried invocation count for the invocations that follow")
+  public void testFailuresOfRetriedInvocationsCountForSuccessPercentage() {
+    TestNG tng = create(RetriedInvocationsSample.class);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    tng.addListener(tla);
+    tng.run();
+    // Every attempt fails and each invocation is retried once. With successPercentage = 50, half
+    // of the invocations may fail.
+    assertThat(countByMethod(tla.getSkippedTests()))
+        .containsEntry("twoInvocations", 2L)
+        .containsEntry("fourInvocations", 4L);
+    assertThat(countByMethod(tla.getFailedButWithinSuccessPercentageTests()))
+        .containsEntry("twoInvocations", 1L)
+        .containsEntry("fourInvocations", 2L);
+    assertThat(countByMethod(tla.getFailedTests()))
+        .containsEntry("twoInvocations", 1L)
+        .containsEntry("fourInvocations", 2L);
+  }
+
+  private static Map<String, Long> countByMethod(List<ITestResult> results) {
+    return results.stream()
+        .collect(Collectors.groupingBy(ITestResult::getName, Collectors.counting()));
   }
 
   @Test(description = "GITHUB-3231")
