@@ -105,6 +105,7 @@ allMethods
 alwaysRun
 annotationClass
 annotationFinder
+annotationName
 ansgarkonermann
 args
 argv
@@ -294,6 +295,7 @@ memoize
 memoized
 memoizing
 metaGroups
+methodAnnotation
 methodArray
 methodClass
 methodDeclaration
@@ -454,6 +456,7 @@ timingRange
 tla
 tm
 tng
+toAdd
 toDot
 toHtml
 toolchain

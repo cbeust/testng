@@ -8,8 +8,12 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Implementation of the Tarjan algorithm to find and display a cycle in a graph.
+ * Finds the strongly connected component of one node of a graph, with the Tarjan algorithm. In a
+ * graph of dependencies, such a component of more than one node is a cycle.
  *
+ * <p>The search follows the predecessors of each node.
+ *
+ * @param <T> the type of the nodes.
  * @author cbeust
  */
 public class Tarjan<T> {
@@ -19,12 +23,18 @@ public class Tarjan<T> {
   Map<T, Integer> m_lowlinks = new HashMap<>();
   private List<T> m_cycle = new ArrayList<>();
 
+  /**
+   * Runs the search.
+   *
+   * @param graph the graph.
+   * @param start the node to start from.
+   */
   public Tarjan(Graph<T> graph, T start) {
     stack = new ArrayDeque<>();
     run(graph, start);
   }
 
-  /** Every node this is asked for has been given a lowlink by {@link #run} on the way in. */
+  /** {@link #run} gives each node a lowlink before it asks for the lowlink of that node. */
   private int lowlinkOf(T node) {
     return Objects.requireNonNull(m_lowlinks.get(node), "no lowlink recorded for the node");
   }
@@ -56,6 +66,13 @@ public class Tarjan<T> {
     }
   }
 
+  /**
+   * Returns the nodes of the strongly connected component of the start node. When the start node is
+   * on no cycle, the list holds only the start node. That is so also when the start node depends on
+   * a cycle (GITHUB-3703).
+   *
+   * @return the nodes.
+   */
   public List<T> getCycle() {
     return m_cycle;
   }
