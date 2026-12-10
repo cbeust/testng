@@ -253,6 +253,7 @@
       <class name="org.testng.methodselection.MethodSelectionTest"/>
       <class name="test.beforegroups.BeforeGroupsTest"/>
       <class name="org.testng.invocationcount.issue1719.IssueTest"/>
+      <class name="org.testng.invocationcount.issue939.IssueTest"/>
       <class name="org.testng.internal.listeners.parameterindex.ParameterIndexListenerTest"/>
     </classes>
   </test>
