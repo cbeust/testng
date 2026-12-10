@@ -2,14 +2,19 @@ package org.testng.inheritance.issue3693;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import org.testng.IInvokedMethod;
+import org.testng.IInvokedMethodListener;
+import org.testng.ITestResult;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.configuration.samples.ConfigurationOrder;
 import org.testng.inheritance.issue3674.IssueTest.InvokedMethods;
 import org.testng.inheritance.samples.issue3693.Diamond;
 import org.testng.inheritance.samples.issue3693.Mixed;
+import org.testng.inheritance.samples.issue3693.Overloaded;
 import test.SimpleBaseTest;
 
 public class IssueTest extends SimpleBaseTest {
@@ -69,6 +74,56 @@ public class IssueTest extends SimpleBaseTest {
         List.of("afterDiamond"),
         List.of("afterLeftConfiguration", "afterRightConfiguration"),
         List.of("afterTopConfiguration"));
+  }
+
+  /**
+   * A dependency names a method without its parameter types. The inheritance dependency of {@code
+   * beforeOverloaded} on {@code setUp()} would also name {@code setUp(Method)}, which depends on
+   * {@code beforeOverloaded}, and close a cycle. That dependency is left out, so the run keeps the
+   * explicit one: {@code setUp(Method)} runs after {@code beforeOverloaded}. The cost is that
+   * {@code setUp()} gets no order relative to {@code beforeOverloaded}.
+   */
+  @Test(description = "GITHUB-3693")
+  public void anInheritanceDependencyThatAnOverloadWouldTurnIntoACycleIsLeftOut()
+      throws NoSuchMethodException {
+    TestNG testng = create(Overloaded.class);
+    List<String> invoked = new ArrayList<>();
+    testng.addListener(
+        new IInvokedMethodListener() {
+          @Override
+          public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
+            invoked.add(signature(method.getTestMethod().getConstructorOrMethod().getMethod()));
+          }
+        });
+    testng.run();
+    assertThat(testng.getStatus()).isZero();
+    assertInOrder(invoked);
+
+    List<Method> methods =
+        List.of(
+            Overloaded.class.getMethod("setUp"),
+            Overloaded.class.getMethod("setUp", Method.class),
+            Overloaded.class.getMethod("beforeOverloadedInterface"),
+            Overloaded.class.getMethod("beforeOverloaded"));
+    for (List<Method> startingOrder : ConfigurationOrder.allOrdersOf(methods)) {
+      List<String> sorted = new ArrayList<>();
+      for (Method method : ConfigurationOrder.sortedMethodsFrom(startingOrder)) {
+        sorted.add(signature(method));
+      }
+      assertThat(sorted).describedAs("found as %s", startingOrder).hasSize(4);
+      assertInOrder(sorted);
+    }
+  }
+
+  private static void assertInOrder(List<String> methods) {
+    assertThat(methods).containsSubsequence("beforeOverloadedInterface()", "beforeOverloaded()");
+    assertThat(methods).containsSubsequence("beforeOverloaded()", "setUp(Method)");
+  }
+
+  private static String signature(Method method) {
+    return method.getParameterCount() == 0
+        ? method.getName() + "()"
+        : method.getName() + "(Method)";
   }
 
   /**

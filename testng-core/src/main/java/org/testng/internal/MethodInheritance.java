@@ -92,11 +92,29 @@ public class MethodInheritance {
     for (Pair<ITestNGMethod, ITestNGMethod> edge : candidates) {
       ITestNGMethod m2 = edge.first();
       ITestNGMethod m1 = edge.second();
-      if (!dependencyExists(m1, m2, methods)) {
+      String name = MethodHelper.calculateMethodCanonicalName(m1);
+      if (!dependencyExists(m1, m2, methods) && !aMethodNamedReaches(name, m2, methods)) {
         Utils.log("MethodInheritance", 4, m2 + " DEPENDS ON " + m1);
-        m2.addMethodDependedUpon(MethodHelper.calculateMethodCanonicalName(m1));
+        m2.addMethodDependedUpon(name);
       }
     }
+  }
+
+  /**
+   * Whether a method named {@code name} already depends on {@code target}. A dependency names a
+   * method without its parameter types, so a dependency on {@code name} is a dependency on each of
+   * its overloads. When one of them depends on {@code target}, an inheritance dependency of {@code
+   * target} on {@code name} closes a cycle, so it is left out and the explicit dependency is kept.
+   */
+  private static boolean aMethodNamedReaches(
+      String name, ITestNGMethod target, ITestNGMethod[] methods) {
+    for (ITestNGMethod each : methods) {
+      if (name.equals(MethodHelper.calculateMethodCanonicalName(each))
+          && canReach(each, target, methods)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static boolean hasUpstreamHierarchy(ITestNGMethod m1, ITestNGMethod m2) {
