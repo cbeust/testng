@@ -164,9 +164,9 @@ public class MethodGroupsHelper {
    * <ul>
    *   <li>A {@code dependsOnGroups} value is a regular expression. It adds the methods of each
    *       group that it matches.
-   *   <li>A {@code dependsOnMethods} value adds at most one method. That is the first method in
-   *       {@code allMethods} with exactly that qualified name. A regular expression adds no method
-   *       here (GITHUB-3679).
+   *   <li>A {@code dependsOnMethods} value uses the same candidate matching as {@link
+   *       MethodHelper#findDependedUponMethods(ITestNGMethod, ITestNGMethod[])}, without reporting
+   *       missing dependencies. It adds every eligible method that it matches.
    * </ul>
    *
    * @param includedMethods the methods to start from.
@@ -212,10 +212,9 @@ public class MethodGroupsHelper {
         } // groups
 
         // Add each method that this method depends on.
-        String[] mdu = m.getMethodsDependedUpon();
-        for (String tm : mdu) {
-          ITestNGMethod thisMethod = MethodGroupsHelper.findMethodNamed(tm, allMethods);
-          if (thisMethod != null && !runningMethods.containsKey(thisMethod)) {
+        for (ITestNGMethod thisMethod :
+            MethodHelper.matchDependedUponMethods(m, allMethods, m.getMethodsDependedUpon())) {
+          if (!runningMethods.containsKey(thisMethod)) {
             runningMethods.put(thisMethod, thisMethod);
             newMethods.put(thisMethod, thisMethod);
           }
@@ -231,14 +230,6 @@ public class MethodGroupsHelper {
 
     outMethods.addAll(runningMethods.keySet());
     outGroups.addAll(runningGroups.keySet());
-  }
-
-  private static @Nullable ITestNGMethod findMethodNamed(
-      String tm, List<ITestNGMethod> allMethods) {
-    return allMethods.stream()
-        .filter(m -> m.getQualifiedName().equals(tm))
-        .findFirst()
-        .orElse(null);
   }
 
   /**

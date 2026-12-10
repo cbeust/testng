@@ -61,6 +61,18 @@ public class XmlReporterTest extends SimpleBaseTest {
         .isGreaterThan(1);
   }
 
+  @Test
+  public void ensureStackTraceKeepsTheTabsOfItsFramesTest() throws Exception {
+    File file = runTest(Issue1659Sample.class);
+    Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file);
+    XPath xPath = XPathFactory.newInstance().newXPath();
+    String data =
+        (String) xPath.compile("//full-stacktrace/text()").evaluate(doc, XPathConstants.STRING);
+    assertThat(data)
+        .as("Each stack frame should still start with the tab Throwable.printStackTrace writes")
+        .contains("\n\tat test.reports.Issue1659Sample.triggerExceptions(");
+  }
+
   @Test(description = "GITHUB-2171")
   public void ensureCustomisationOfReportIsSupported() throws Exception {
     File file = runTest("issue_2171.xml", null, TestClassExample.class);

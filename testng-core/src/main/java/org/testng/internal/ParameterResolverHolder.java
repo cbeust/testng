@@ -10,13 +10,12 @@ import org.testng.ListenerComparator;
 import org.testng.log4testng.Logger;
 
 /**
- * The {@link IParameterResolver}s registered for one suite.
+ * Holds the {@link IParameterResolver}s of one suite.
  *
- * <p>It is deliberately not part of {@link org.testng.DataProviderHolder}: a resolver owns a
- * parameter whether or not the method has a data provider at all. One holder is created per {@link
- * org.testng.SuiteRunner} and shared, by reference, with its {@code TestRunner}s -- the same shape
- * the data provider listeners already have -- so a resolver registered while the suite is being set
- * up is seen by every {@code <test>} of that suite.
+ * <p>It is not part of {@link org.testng.DataProviderHolder}, because a resolver owns a parameter
+ * also when the method has no data provider. Each {@link org.testng.SuiteRunner} creates one holder
+ * and gives the same object to each of its {@code TestRunner}s. So a resolver that TestNG adds
+ * while it prepares the suite applies to each {@code <test>} of the suite.
  */
 public class ParameterResolverHolder {
 
@@ -25,21 +24,37 @@ public class ParameterResolverHolder {
   private final Map<Class<?>, IParameterResolver> resolvers = new ConcurrentHashMap<>();
   private final @Nullable ListenerComparator listenerComparator;
 
+  /**
+   * Creates an empty holder.
+   *
+   * @param configuration the configuration of the run. Its listener comparator sets the order of
+   *     the resolvers.
+   */
   public ParameterResolverHolder(IConfiguration configuration) {
     this.listenerComparator = Objects.requireNonNull(configuration).getListenerComparator();
   }
 
+  /**
+   * Returns the resolvers, in the order of the listener comparator. Without a comparator, the order
+   * is not fixed.
+   *
+   * @return the resolvers. The caller cannot change the collection.
+   */
   public Collection<IParameterResolver> getResolvers() {
     return ListenerComparator.sort(resolvers.values(), listenerComparator);
   }
 
   /**
-   * One resolver per class, the first to arrive. The same instance registered twice -- once by the
-   * suite and once by a runner, say -- is the case this is for. A second, differently configured
-   * instance of one class is the case it cannot serve, and it is logged rather than dropped without
-   * a word, the way {@code TestNG.addListener} logs a duplicate listener.
+   * Adds {@code resolver}, unless the holder has a resolver of the same class. The holder keeps one
+   * resolver for each class, the first one that it gets.
+   *
+   * <p>The suite and a runner can both add the same instance, and that is not an error. A different
+   * instance of the same class can have a different configuration, so the holder logs a warning
+   * when it leaves one out. {@code TestNG.addListener} logs a duplicate listener the same way.
+   *
+   * @param resolver the resolver to add.
    */
-  @SuppressWarnings("ReferenceEquality") // the same instance twice is the case to stay quiet on
+  @SuppressWarnings("ReferenceEquality") // The same instance twice must not log a warning.
   public void addResolver(IParameterResolver resolver) {
     IParameterResolver kept = resolvers.putIfAbsent(resolver.getClass(), resolver);
     if (kept != null && kept != resolver) {
@@ -50,6 +65,11 @@ public class ParameterResolverHolder {
     }
   }
 
+  /**
+   * Adds each resolver of {@code toAdd}, as {@link #addResolver(IParameterResolver)} does.
+   *
+   * @param toAdd the resolvers to add.
+   */
   public void addResolvers(Collection<IParameterResolver> toAdd) {
     toAdd.forEach(this::addResolver);
   }

@@ -257,6 +257,36 @@ public class XMLStringBufferTest {
   }
 
   @Test
+  public void addCDATAWritesTheTextBeforeATrailingTerminatorOnce() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("foo]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[foo]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATAWritesATabBeforeATrailingTerminatorOnce() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("\t]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[\t]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATASplitsTwoTerminatorsInARow() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("]]>]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[]]]]><![CDATA[>]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
   public void addCDATAWritesTheWordNullForANull() {
     IBuffer result = Buffer.create();
     XMLStringBuffer sb = new XMLStringBuffer(result, "");
@@ -274,6 +304,18 @@ public class XMLStringBufferTest {
     sb.addCDATA("a\u0001b\nc");
 
     assertThat(result.toString()).isEqualTo("<![CDATA[ab\nc]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATAKeepsTabs() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("java.lang.RuntimeException\n\tat test.Sample.run(Sample.java:1)");
+
+    assertThat(result.toString())
+        .isEqualTo(
+            "<![CDATA[java.lang.RuntimeException\n\tat test.Sample.run(Sample.java:1)]]>" + EOL);
   }
 
   /** U+1F600, so a surrogate pair, which is the one thing the two paths could read differently. */

@@ -168,97 +168,137 @@ public class MethodHelper {
     return findDependedUponMethods(m, incoming, new String[] {dependency});
   }
 
+  /**
+   * Returns the methods in {@code incoming} that the {@code dependsOnMethods} values of {@code m}
+   * match. This is the one candidate matcher for a value: {@link #findDependedUponMethods} applies
+   * the missing-dependency reporting to what it returns, and the group closure of {@link
+   * MethodGroupsHelper#findGroupTransitiveClosure} adds what it returns to a run filtered by
+   * groups, so a value names the same methods there that it brings into a run with no filter
+   * (GITHUB-3679).
+   *
+   * <p>It reports no missing dependency: a value that names no method yields an empty list.
+   *
+   * @param m the method that carries the dependencies.
+   * @param incoming the methods to search.
+   * @param dependencies the {@code dependsOnMethods} values to match.
+   * @return the matching methods, or an empty list.
+   */
+  static List<ITestNGMethod> matchDependedUponMethods(
+      ITestNGMethod m, List<ITestNGMethod> incoming, String[] dependencies) {
+    List<ITestNGMethod> matched = new ArrayList<>();
+    if (dependencies.length == 0) {
+      return matched;
+    }
+    boolean isConfiguration = isConfigurationMethod(m);
+    ITestNGMethod[] methods =
+        candidatePool(m, incoming.stream(), isConfiguration, filterToUse(m).second());
+    if (methods.length == 0) {
+      return matched;
+    }
+    for (String dependency : dependencies) {
+      matched.addAll(matchDependency(m, methods, isConfiguration, dependency));
+    }
+    return matched;
+  }
+
   private static ITestNGMethod[] findDependedUponMethods(
       ITestNGMethod m, ITestNGMethod[] incoming, String[] dependencies) {
-    ITestNGMethod[] methods =
-        Arrays.stream(incoming).filter(each -> !each.equals(m)).toArray(ITestNGMethod[]::new);
     String canonicalMethodName = calculateMethodCanonicalName(m);
     Pair<String, Predicate<ITestNGMethod>> filterPair = filterToUse(m);
     String annotationType = filterPair.first();
     Predicate<ITestNGMethod> predicate = filterPair.second();
 
     boolean isConfiguration = isConfigurationMethod(m);
-    if (isConfiguration) {
-      methods =
-          Arrays.stream(incoming)
-              .filter(tm -> !tm.equals(m)) // Leave out m itself.
-              .filter(predicate) // Keep the configuration methods of the same kind.
-              .toArray(ITestNGMethod[]::new);
-
-      if (methods.length == 0) {
-        String msg =
-            String.format(
-                "None of the dependencies of the method %s are annotated with [@%s].",
-                canonicalMethodName, annotationType);
-        throw new TestNGException(msg);
-      }
+    ITestNGMethod[] methods = candidatePool(m, Arrays.stream(incoming), isConfiguration, predicate);
+    if (isConfiguration && methods.length == 0) {
+      String msg =
+          String.format(
+              "None of the dependencies of the method %s are annotated with [@%s].",
+              canonicalMethodName, annotationType);
+      throw new TestNGException(msg);
     }
 
     List<ITestNGMethod> vResult = new ArrayList<>();
     String regexp = null;
     for (String fullyQualifiedRegexp : dependencies) {
-      boolean foundAtLeastAMethod = false;
-
       if (null != fullyQualifiedRegexp) {
-        ITestNGMethod[] candidates =
-            isConfiguration
-                ? methods
-                : Arrays.stream(methods)
-                    .filter(each -> canBeNamedBy(fullyQualifiedRegexp, each, m))
-                    .toArray(ITestNGMethod[]::new);
-        Function<ITestNGMethod, String> nameOf =
-            isConfiguration
-                ? MethodHelper::calculateMethodCanonicalName
-                : each -> nameToMatch(each, m);
         // Escape $. In a value, it separates a nested class, and does not mean the end of a line.
         regexp = fullyQualifiedRegexp.replace("$", "\\$");
-        MatchResults results = matchMethod(candidates, regexp, nameOf);
-        foundAtLeastAMethod = results.foundAtLeastAMethod;
-        vResult.addAll(results.matchedMethods);
-        if (!foundAtLeastAMethod) {
-          // Put the name of the test class in place of the class name in the value, and try
-          // again.
-          int lastIndex = regexp.lastIndexOf('.');
-          String newMethodName;
-          if (lastIndex != -1) {
-            String clazzName =
-                (m.getTestClass() != null ? m.getTestClass().getRealClass() : m.getRealClass())
-                    .getName();
-            newMethodName = clazzName + regexp.substring(lastIndex);
-            results = matchMethod(candidates, newMethodName, nameOf);
-            foundAtLeastAMethod = results.foundAtLeastAMethod;
-            vResult.addAll(results.matchedMethods);
-          }
-        }
+      }
+      List<ITestNGMethod> matched =
+          matchDependency(m, methods, isConfiguration, fullyQualifiedRegexp);
+      if (!matched.isEmpty()) {
+        vResult.addAll(matched);
+        continue;
       }
 
-      if (!foundAtLeastAMethod) {
-        if (m.ignoreMissingDependencies()) {
-          continue;
-        }
-        if (m.isAlwaysRun()) {
-          continue;
-        }
-        Method maybeReferringTo = findMethodByName(m, regexp);
-        if (maybeReferringTo != null) {
-          String suffix = " or not included.";
-          if (isConfigurationMethod(m)) {
-            suffix = ".";
-          }
-          throw new TestNGException(
-              canonicalMethodName
-                  + "() is depending on method "
-                  + maybeReferringTo
-                  + ", which is not annotated with @"
-                  + annotationType
-                  + suffix);
+      // The missing-dependency reporting, which the group closure does not use.
+      if (m.ignoreMissingDependencies() || m.isAlwaysRun()) {
+        continue;
+      }
+      Method maybeReferringTo = findMethodByName(m, regexp);
+      if (maybeReferringTo != null) {
+        String suffix = " or not included.";
+        if (isConfiguration) {
+          suffix = ".";
         }
         throw new TestNGException(
-            canonicalMethodName + "() depends on nonexistent method " + regexp);
+            canonicalMethodName
+                + "() is depending on method "
+                + maybeReferringTo
+                + ", which is not annotated with @"
+                + annotationType
+                + suffix);
       }
+      throw new TestNGException(canonicalMethodName + "() depends on nonexistent method " + regexp);
     } // end for
 
     return vResult.toArray(new ITestNGMethod[0]);
+  }
+
+  private static ITestNGMethod[] candidatePool(
+      ITestNGMethod m,
+      Stream<ITestNGMethod> incoming,
+      boolean isConfiguration,
+      Predicate<ITestNGMethod> predicate) {
+    Stream<ITestNGMethod> others = incoming.filter(each -> !each.equals(m));
+    if (isConfiguration) {
+      // Keep the configuration methods of the same kind.
+      others = others.filter(predicate);
+    }
+    return others.toArray(ITestNGMethod[]::new);
+  }
+
+  private static List<ITestNGMethod> matchDependency(
+      ITestNGMethod m,
+      ITestNGMethod[] methods,
+      boolean isConfiguration,
+      @Nullable String dependency) {
+    if (dependency == null || methods.length == 0) {
+      return new ArrayList<>();
+    }
+    ITestNGMethod[] candidates =
+        isConfiguration
+            ? methods
+            : Arrays.stream(methods)
+                .filter(each -> canBeNamedBy(dependency, each, m))
+                .toArray(ITestNGMethod[]::new);
+    Function<ITestNGMethod, String> nameOf =
+        isConfiguration ? MethodHelper::calculateMethodCanonicalName : each -> nameToMatch(each, m);
+    // Escape $. In a value, it separates a nested class, and does not mean the end of a line.
+    String regexp = dependency.replace("$", "\\$");
+    MatchResults results = matchMethod(candidates, regexp, nameOf);
+    if (results.foundAtLeastAMethod) {
+      return results.matchedMethods;
+    }
+    // Put the name of the test class in place of the class name in the value, and try again.
+    int lastIndex = regexp.lastIndexOf('.');
+    if (lastIndex == -1) {
+      return results.matchedMethods;
+    }
+    String clazzName = effectiveTestClass(m).getName();
+    String newMethodName = clazzName + regexp.substring(lastIndex);
+    return matchMethod(candidates, newMethodName, nameOf).matchedMethods;
   }
 
   /**

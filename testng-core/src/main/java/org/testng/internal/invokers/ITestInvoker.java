@@ -45,6 +45,17 @@ public interface ITestInvoker {
     FailureContext(Map<Object, AtomicInteger> counter) {
       this.counter = counter;
     }
+
+    /**
+     * A context that counts its failures in this one, those of each row too, and starts with no
+     * instance to retry. In {@link IMethodRunner#runInSequence}, the rows that follow a retry run
+     * with it: a row is retried only when its own failure asks for it.
+     */
+    FailureContext withoutInstances() {
+      FailureContext shared = new FailureContext(counter);
+      shared.count = count;
+      return shared;
+    }
   }
 
   List<ITestResult> invokeTestMethods(
@@ -90,6 +101,9 @@ public interface ITestInvoker {
    * <p>The values are assigned before the listeners are told, so that a listener reading {@link
    * ITestResult#getParameters()} from {@code onTestStart} already sees what the result will be
    * reported with.
+   *
+   * <p>A listener that throws a {@code SkipException} from {@code onTestStart} leaves the result
+   * skipped, with the throwable it already has.
    *
    * @param parameterValues the values the invocation would have run with, empty when nothing was
    *     ever resolved for it
