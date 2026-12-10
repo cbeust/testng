@@ -6,11 +6,12 @@ import org.jspecify.annotations.Nullable;
 import org.testng.ITestNGMethod;
 
 /**
- * This implementation leverages a supplier to lazily load the test methods (data) for the very
- * first time and "remembers it" for later invocations. If the user clears the data (the one that we
- * were remembering) then, it resorts to just using the supplier to provide on-demand evaluation of
- * test methods. This implementation is built such that once its been asked to forget the data, it
- * no longer caches it anymore.
+ * Holds test methods that a supplier computes. The first call to {@link #getItems()} runs the
+ * supplier and keeps the array. Later calls return the same array.
+ *
+ * <p>{@link #clearItems()} fills the kept array with {@code null} and drops it. So an array that an
+ * earlier call returned loses its entries too. After that, each call to {@link #getItems()} runs
+ * the supplier again and keeps nothing.
  */
 public final class TestMethodContainer implements IContainer<ITestNGMethod> {
 
@@ -18,6 +19,11 @@ public final class TestMethodContainer implements IContainer<ITestNGMethod> {
   private final Supplier<ITestNGMethod[]> supplier;
   private boolean isCleared = false;
 
+  /**
+   * Creates a container that does not run the supplier until the first call to {@link #getItems()}.
+   *
+   * @param supplier computes the test methods.
+   */
   public TestMethodContainer(Supplier<ITestNGMethod[]> supplier) {
     this.supplier = supplier;
   }
@@ -25,12 +31,11 @@ public final class TestMethodContainer implements IContainer<ITestNGMethod> {
   @Override
   public ITestNGMethod[] getItems() {
     if (isCleared()) {
-      // If the cached data was cleared, no longer try to refer to it, but instead
-      // just resort to on-demand computation.
+      // The kept array is gone. Compute the methods again, and do not keep them.
       return supplier.get();
     }
     if (methods == null) {
-      // The first time we are here, methods would be null. So lets lazily initialise it.
+      // This is the first call. Compute the methods and keep them.
       methods = supplier.get();
     }
     return methods;
