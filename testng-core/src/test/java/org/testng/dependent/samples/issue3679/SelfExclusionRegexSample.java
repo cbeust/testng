@@ -4,10 +4,12 @@ import org.testng.annotations.Test;
 
 /**
  * The {@code dependsOnMethods} value of {@code main} matches only {@code main} itself in the first
- * stage. Because candidate matching excludes {@code main}, the test-class fallback matches {@code
- * helper} instead (GITHUB-3679).
+ * stage, which compares it with the name of the class that declares each method. Because candidate
+ * matching excludes {@code main}, the test-class fallback names {@code mainHelper}, which the class
+ * inherits, instead (GITHUB-3679). {@code helper} does not match {@code main.*}, so it is not
+ * named.
  */
-public class SelfExclusionRegexSample {
+public class SelfExclusionRegexSample extends SelfExclusionRegexBase {
 
   @Test
   public void helper() {}
