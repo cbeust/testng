@@ -19,9 +19,12 @@ import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlTest;
 
 /**
- * A test method: a method with {@code @Test}, or a public method of a class with {@code @Test}. It
- * reads its settings from the {@code @Test} of the method, or of the class when the method has
- * none.
+ * A test method: a method with {@code @Test}, or a public method of a class with {@code @Test}.
+ *
+ * <p>It reads most of its settings from the {@code @Test} of the method. When the method has no
+ * {@code @Test}, it reads them from the {@code @Test} of the class. Three settings are different:
+ * the groups, the groups that the method depends on, and the methods that it depends on. The method
+ * gets those from both annotations.
  */
 public class TestNGMethod extends BaseTestMethod {
 

@@ -311,8 +311,10 @@ public class AnnotationHelper {
    *   <li>A method with the Groovy annotation {@code groovy.transform.Internal}.
    * </ul>
    *
-   * <p>A method of a subclass hides a method of a superclass with the same name and parameter
-   * types. The result is in no set order. The methods have no test instance yet.
+   * <p>A subclass method that the search collects hides the superclass method with the same name
+   * and parameter types. A subclass method that the search does not collect hides nothing. Then the
+   * search can collect the superclass method, and the test runs the subclass method. The result is
+   * in no set order. The methods have no test instance yet.
    *
    * @param objectFactory goes to each method that this method creates.
    * @param rootClass the class to search first.
@@ -327,8 +329,9 @@ public class AnnotationHelper {
       Class<? extends IAnnotation> annotationClass,
       IAnnotationFinder annotationFinder,
       XmlTest xmlTest) {
-    // Keep the methods by name and parameter types. Then a method of a subclass hides the same
-    // method of a superclass.
+    // Keep the methods by name and parameter types. Then a subclass method that the search collects
+    // hides the same method of a superclass. A subclass method that it does not collect hides
+    // nothing.
     Map<String, ITestNGMethod> vResult = new HashMap<>();
 
     try {

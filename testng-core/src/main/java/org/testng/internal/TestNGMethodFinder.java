@@ -49,7 +49,9 @@ public class TestNGMethodFinder implements ITestMethodFinder {
   private final Comparator<ITestNGMethod> comparator;
 
   /**
-   * Creates a finder that keeps the configuration methods in the order that it finds them.
+   * Creates a finder that adds no order of its own to the configuration methods. The methods still
+   * follow their dependencies, the class hierarchy and their priority. Methods that these rules do
+   * not order have no set order.
    *
    * @param objectFactory goes to each method that the finder creates.
    * @param runInfo the method selectors that filter the configuration methods.
@@ -61,12 +63,14 @@ public class TestNGMethodFinder implements ITestMethodFinder {
   }
 
   /**
-   * Creates a finder that sorts the configuration methods with a comparator.
+   * Creates a finder that sorts the configuration methods. The methods follow their dependencies
+   * and the class hierarchy. Within those rules, the finder sorts them by priority, and then with
+   * the comparator.
    *
    * @param objectFactory goes to each method that the finder creates.
    * @param runInfo the method selectors that filter the configuration methods.
    * @param annotationFinder finds the annotations.
-   * @param comparator sorts the configuration methods.
+   * @param comparator sorts the configuration methods that have the same priority.
    */
   public TestNGMethodFinder(
       ITestObjectFactory objectFactory,
