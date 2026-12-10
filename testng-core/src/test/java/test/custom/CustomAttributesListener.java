@@ -1,9 +1,9 @@
 package test.custom;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ITestResult;
@@ -11,7 +11,8 @@ import org.testng.annotations.CustomAttribute;
 
 public class CustomAttributesListener implements IInvokedMethodListener {
 
-  private final List<CustomAttribute> attributes = new ArrayList<>();
+  // The invocations of a method with a threadPoolSize call afterInvocation from several threads
+  private final List<CustomAttribute> attributes = new CopyOnWriteArrayList<>();
 
   @Override
   public void afterInvocation(IInvokedMethod method, ITestResult testResult) {
