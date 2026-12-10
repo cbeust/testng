@@ -45,6 +45,17 @@ public interface ITestInvoker {
     FailureContext(Map<Object, AtomicInteger> counter) {
       this.counter = counter;
     }
+
+    /**
+     * A context that counts its failures in this one, those of each row too, and starts with no
+     * instance to retry. In {@link IMethodRunner#runInSequence}, the rows that follow a retry run
+     * with it: a row is retried only when its own failure asks for it.
+     */
+    FailureContext withoutInstances() {
+      FailureContext shared = new FailureContext(counter);
+      shared.count = count;
+      return shared;
+    }
   }
 
   List<ITestResult> invokeTestMethods(
