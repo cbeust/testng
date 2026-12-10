@@ -1764,6 +1764,7 @@ test.reports.XmlReporterTest#ensureConfigurationMethodsAreNotCountedAsSkippedInX
 test.reports.XmlReporterTest#ensureCustomisationOfReportIsSupported	PASS 1
 test.reports.XmlReporterTest#ensureReportGenerationWhenTestMethodIsWrappedWithWrappedTestNGMethod	PASS 1
 test.reports.XmlReporterTest#ensureStackTraceHasLineFeedsTest	PASS 1
+test.reports.XmlReporterTest#ensureStackTraceKeepsTheTabsOfItsFramesTest	PASS 1
 test.reports.XmlReporterTest#testMethod	PASS 1
 test.retryAnalyzer.ExitCodeTest#exitWithNonzeroOnSkips	PASS 1
 test.retryAnalyzer.ExitCodeTest#exitWithNonzeroOnSkips1	PASS 1
@@ -1865,8 +1866,12 @@ test.xml.XMLStringBufferTest#addBufferKeepsUsingAFileBufferWriterOverride	PASS 1
 test.xml.XMLStringBufferTest#addCDATAElementKeepsLeadingAndTrailingWhitespace	PASS 1
 test.xml.XMLStringBufferTest#addCDATAElementSplitsTheTerminatorSequenceInsideTheTag	PASS 1
 test.xml.XMLStringBufferTest#addCDATAElementWritesTheTagAndCdataOnOneLine	PASS 1
+test.xml.XMLStringBufferTest#addCDATAKeepsTabs	PASS 1
 test.xml.XMLStringBufferTest#addCDATASplitsTheTerminatorSequence	PASS 1
+test.xml.XMLStringBufferTest#addCDATASplitsTwoTerminatorsInARow	PASS 1
 test.xml.XMLStringBufferTest#addCDATAStripsControlCharactersExceptLineBreaks	PASS 1
+test.xml.XMLStringBufferTest#addCDATAWritesATabBeforeATrailingTerminatorOnce	PASS 1
+test.xml.XMLStringBufferTest#addCDATAWritesTheTextBeforeATrailingTerminatorOnce	PASS 1
 test.xml.XMLStringBufferTest#addCDATAWritesTheWordNullForANull	PASS 1
 test.xml.XMLStringBufferTest#testMethod	PASS 1
 test.xml.XmlVerifyTest#handleInvalidSuites	PASS 1
