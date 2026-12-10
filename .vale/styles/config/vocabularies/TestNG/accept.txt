@@ -424,6 +424,7 @@ suiteRunner
 suiteRunners
 suiteXml
 superset
+supertypes?
 tagName
 targetClass
 tc

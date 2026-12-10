@@ -41,17 +41,17 @@ public final class ConfigurationOrder {
 
   private ConfigurationOrder() {}
 
-  /** Returns every order of the given names. */
-  public static List<List<String>> allOrdersOf(List<String> names) {
+  /** Returns every order of the given names, or of the given methods. */
+  public static <T> List<List<T>> allOrdersOf(List<T> names) {
     if (names.isEmpty()) {
       return List.of(List.of());
     }
-    List<List<String>> result = new ArrayList<>();
-    for (String first : names) {
-      List<String> rest = new ArrayList<>(names);
+    List<List<T>> result = new ArrayList<>();
+    for (T first : names) {
+      List<T> rest = new ArrayList<>(names);
       rest.remove(first);
-      for (List<String> tail : allOrdersOf(rest)) {
-        List<String> order = new ArrayList<>();
+      for (List<T> tail : allOrdersOf(rest)) {
+        List<T> order = new ArrayList<>();
         order.add(first);
         order.addAll(tail);
         result.add(order);
@@ -68,11 +68,23 @@ public final class ConfigurationOrder {
    */
   public static List<String> sortedFrom(Class<?> testClass, List<String> startingOrder)
       throws NoSuchMethodException {
+    List<Method> methods = new ArrayList<>();
+    for (String name : startingOrder) {
+      methods.add(testClass.getMethod(name));
+    }
+    return sortedMethodsFrom(methods).stream().map(Method::getName).collect(Collectors.toList());
+  }
+
+  /**
+   * Returns the given configuration methods, sorted the way a run sorts them when it finds them in
+   * this order. Unlike {@link #sortedFrom}, it can tell overloads apart.
+   */
+  public static List<Method> sortedMethodsFrom(List<Method> startingOrder) {
     XmlTest xmlTest = new XmlTest(new XmlSuite());
     IAnnotationFinder finder = new JDK15AnnotationFinder(new DefaultAnnotationTransformer());
     List<ITestNGMethod> methods = new ArrayList<>();
-    for (String name : startingOrder) {
-      methods.add(configurationMethod(testClass.getMethod(name), finder, xmlTest));
+    for (Method method : startingOrder) {
+      methods.add(configurationMethod(method, finder, xmlTest));
     }
     ITestNGMethod[] sorted =
         MethodHelper.collectAndOrderMethods(
@@ -83,7 +95,9 @@ public final class ConfigurationOrder {
             false,
             new ArrayList<>(),
             MethodSorting.basedOn());
-    return Arrays.stream(sorted).map(ITestNGMethod::getMethodName).collect(Collectors.toList());
+    return Arrays.stream(sorted)
+        .map(each -> each.getConstructorOrMethod().getMethod())
+        .collect(Collectors.toList());
   }
 
   private static ITestNGMethod configurationMethod(
