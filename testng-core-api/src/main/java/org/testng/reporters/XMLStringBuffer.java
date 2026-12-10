@@ -313,9 +313,8 @@ public class XMLStringBuffer {
       m_buffer.append("<![CDATA[null]]>");
     } else {
       // Solution from https://stackoverflow.com/q/223652/4234729
-      // A CDATA section cannot hold "]]>", so each one closes the section after its "]]" and opens
-      // a
-      // new one for its ">": "foo]]>bar" becomes <![CDATA[foo]]]]><![CDATA[>bar]]>.
+      // A CDATA section cannot hold "]]>", so each one closes the section after its "]]" and
+      // opens a new one for its ">": "foo]]>bar" becomes <![CDATA[foo]]]]><![CDATA[>bar]]>.
       m_buffer.append("<![CDATA[").append(content.replace("]]>", "]]]]><![CDATA[>")).append("]]>");
     }
   }
