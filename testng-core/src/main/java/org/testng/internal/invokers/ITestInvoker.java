@@ -102,6 +102,9 @@ public interface ITestInvoker {
    * ITestResult#getParameters()} from {@code onTestStart} already sees what the result will be
    * reported with.
    *
+   * <p>A listener that throws a {@code SkipException} from {@code onTestStart} leaves the result
+   * skipped, with the throwable it already has.
+   *
    * @param parameterValues the values the invocation would have run with, empty when nothing was
    *     ever resolved for it
    */
