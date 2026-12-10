@@ -153,6 +153,7 @@ public class DependsOnMethodsPatternTest extends SimpleBaseTest {
         List.of("RegexFormsSample.init01", "RegexFormsSample.init02", "RegexFormsSample.init03")
       },
       {"(init01|init.[12])", List.of("RegexFormsSample.init01", "RegexFormsSample.init02")},
+      {"init01|init.[12]", List.of("RegexFormsSample.init01", "RegexFormsSample.init02")},
       // No method is named Two, so the value is a pattern.
       {"init.Two", List.of("RegexFormsSample.init_Two")},
       {sample + ".init.[12]", List.of("RegexFormsSample.init01", "RegexFormsSample.init02")},
@@ -161,6 +162,10 @@ public class DependsOnMethodsPatternTest extends SimpleBaseTest {
         List.of("RegexFormsSample.init_One", "RegexFormsSample.init_Two")
       },
       {RegexFormsBase.class.getName() + ".init.*", List.of("RegexFormsSample.initBase1")},
+      {
+        RegexFormsBase.class.getName() + ".init01|init.[12]",
+        List.of("RegexFormsSample.init01", "RegexFormsSample.init02")
+      },
       {
         RegexOtherSample.class.getName() + ".init.*",
         List.of("RegexOtherSample.init01", "RegexOtherSample.init02")

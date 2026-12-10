@@ -319,7 +319,7 @@ public class MethodHelper {
     Class<?> named = classNamedBy(dependency, testClass);
     if (named != null) {
       String methodPart = dependency.substring(named.getName().length() + 1);
-      return matchMethod(candidates, prefix + methodPart.replace("$", "\\$"), byTestClass);
+      return matchMethod(candidates, onTestClass(prefix, methodPart), byTestClass);
     }
     if (isQualifiedMethodName(dependency)) {
       String methodName = dependency.substring(dependency.lastIndexOf('.') + 1);
@@ -329,15 +329,24 @@ public class MethodHelper {
         return results;
       }
     }
-    return matchMethod(candidates, prefix + dependency.replace("$", "\\$"), byTestClass);
+    return matchMethod(candidates, onTestClass(prefix, dependency), byTestClass);
+  }
+
+  /**
+   * Returns a pattern for the methods of the test class whose names {@code methodPattern} matches.
+   * The group puts the name of the test class before each alternative of {@code methodPattern},
+   * such as {@code init01|init.[12]}.
+   */
+  private static String onTestClass(String prefix, String methodPattern) {
+    return prefix + "(?:" + methodPattern.replace("$", "\\$") + ")";
   }
 
   /** Returns whether {@code value} is Java identifiers joined by dots, such as {@code a.B.c}. */
-  private static boolean isQualifiedMethodName(String value) {
+  static boolean isQualifiedMethodName(String value) {
     for (String part : value.split("\\.", -1)) {
       if (part.isEmpty()
-          || !Character.isJavaIdentifierStart(part.charAt(0))
-          || !part.chars().skip(1).allMatch(Character::isJavaIdentifierPart)) {
+          || !Character.isJavaIdentifierStart(part.codePointAt(0))
+          || !part.codePoints().skip(1).allMatch(Character::isJavaIdentifierPart)) {
         return false;
       }
     }
