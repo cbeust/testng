@@ -28,12 +28,13 @@ public class CustomAttributeTest extends SimpleBaseTest {
     CustomAttributesListener listener = new CustomAttributesListener();
     testng.addListener(listener);
     testng.run();
-    assertThat(listener.getAttributes())
+    assertThat(listener.getAttributesOfSuccessfulInvocations())
         .hasSize(3)
         .allSatisfy(
-            attribute -> {
-              assertThat(attribute.name()).isEqualTo("owner");
-              assertThat(attribute.values()).containsExactly("qa");
+            attributes -> {
+              assertThat(attributes).hasSize(1);
+              assertThat(attributes[0].name()).isEqualTo("owner");
+              assertThat(attributes[0].values()).containsExactly("qa");
             });
   }
 
