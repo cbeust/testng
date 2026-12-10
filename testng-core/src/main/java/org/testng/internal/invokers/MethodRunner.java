@@ -44,6 +44,9 @@ public class MethodRunner implements IMethodRunner {
       Iterator<Object @Nullable []> allParamValues,
       boolean skipFailedInvocationCounts) {
     List<ITestResult> result = new ArrayList<>();
+    // The caller keeps this context for the next invocations of the method, so every failure of
+    // this one has to end up in it, the failures of a retry included.
+    FailureContext owner = failure;
     // Read once: the accessor sorts the resolvers, and every row would otherwise re-sort them.
     Collection<IParameterResolver> resolvers = testInvoker.getParameterResolvers();
     int parametersIndex = 0;
@@ -93,10 +96,10 @@ public class MethodRunner implements IMethodRunner {
           List<ITestResult> retryResults = new ArrayList<>();
           FailureContext retried =
               testInvoker.retryFailed(tmArguments, retryResults, failure.count.get(), context);
-          // The context came from the caller, which keeps it for the next invocations of the
-          // method: they count on from the failures of the retry.
-          failure.count.set(retried.count.get());
-          failure = retried;
+          owner.count.set(retried.count.get());
+          // The rows that follow count in the context of the caller as well. They used to run
+          // with the context of the retry, and their failures were lost for the next invocations.
+          failure = owner.withoutInstances();
           result.addAll(retryResults);
         }
 
