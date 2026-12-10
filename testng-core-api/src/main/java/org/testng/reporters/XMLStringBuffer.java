@@ -6,7 +6,6 @@ import java.util.Deque;
 import java.util.Properties;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
-import org.testng.internal.Utils;
 
 /**
  * This class allows you to generate an XML text document by pushing and popping tags from a stack
@@ -312,21 +311,12 @@ public class XMLStringBuffer {
     }
     if (content == null) {
       m_buffer.append("<![CDATA[null]]>");
-    } else if (!content.contains("]]>")) {
-      m_buffer.append("<![CDATA[").append(content).append("]]>");
-    } else if ("]]>".equals(content)) {
+    } else {
       // Solution from https://stackoverflow.com/q/223652/4234729
-      m_buffer.append("<![CDATA[]]]]><![CDATA[>]]>");
-    } else { // content contains "]]>"
-      String[] subStrings = Utils.splitOnLiteral(content, "]]>");
-      m_buffer.append("<![CDATA[").append(subStrings[0]).append("]]]]>");
-      for (int i = 1; i < subStrings.length - 1; i++) {
-        m_buffer.append("<![CDATA[>").append(subStrings[i]).append("]]]]>");
-      }
-      m_buffer.append("<![CDATA[>").append(subStrings[subStrings.length - 1]).append("]]>");
-      if (content.endsWith("]]>")) {
-        m_buffer.append("<![CDATA[]]]]>").append("<![CDATA[>]]>");
-      }
+      // A CDATA section cannot hold "]]>", so each one closes the section after its "]]" and opens
+      // a
+      // new one for its ">": "foo]]>bar" becomes <![CDATA[foo]]]]><![CDATA[>bar]]>.
+      m_buffer.append("<![CDATA[").append(content.replace("]]>", "]]]]><![CDATA[>")).append("]]>");
     }
   }
 

@@ -257,6 +257,36 @@ public class XMLStringBufferTest {
   }
 
   @Test
+  public void addCDATAWritesTheTextBeforeATrailingTerminatorOnce() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("foo]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[foo]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATAWritesATabBeforeATrailingTerminatorOnce() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("\t]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[\t]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATASplitsTwoTerminatorsInARow() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("]]>]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[]]]]><![CDATA[>]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
   public void addCDATAWritesTheWordNullForANull() {
     IBuffer result = Buffer.create();
     XMLStringBuffer sb = new XMLStringBuffer(result, "");
