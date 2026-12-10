@@ -19,12 +19,27 @@ import org.testng.TestNGException;
 import org.testng.annotations.IListenersAnnotation;
 import org.testng.internal.annotations.IAnnotationFinder;
 
-/** A helper class that internally houses some of the listener related actions support. */
+/** Calls the test and configuration listeners, and finds the listeners of a test class. */
 public final class TestListenerHelper {
   private TestListenerHelper() {
-    // Utility class. Defeat instantiation.
+    // A class of static methods only. Nobody creates an instance.
   }
 
+  /**
+   * Tells the configuration listeners that a configuration method starts.
+   *
+   * <p>{@code internal} comes first, and gets only {@code beforeConfiguration(tr)}. Then each
+   * listener of {@code listeners}, in the order of {@link ListenerOrderDeterminer#order}, gets both
+   * forms of {@code beforeConfiguration}.
+   *
+   * @param tr the result of the configuration method.
+   * @param tm the test method that the configuration method runs for, or {@code null}.
+   * @param listeners the configuration listeners.
+   * @param internal the listener of TestNG itself.
+   * @param comparator the order of the listeners, or {@code null}.
+   * @throws ListenerInvocationException when {@code beforeConfiguration(tr, tm)} throws. An
+   *     exception from a class in an {@code org.gradle.internal} package is ignored.
+   */
   public static void runPreConfigurationListeners(
       ITestResult tr,
       @Nullable ITestNGMethod tm,
@@ -44,6 +59,22 @@ public final class TestListenerHelper {
     }
   }
 
+  /**
+   * Tells the configuration listeners how a configuration method ended. The status of {@code tr}
+   * selects the listener methods: skip, failure or success.
+   *
+   * <p>The listeners run in the order of {@link ListenerOrderDeterminer#reversedOrder}, and {@code
+   * internal} runs last. Each listener gets both forms of the listener method.
+   *
+   * @param tr the result of the configuration method.
+   * @param tm the test method that the configuration method runs for, or {@code null}.
+   * @param listeners the configuration listeners.
+   * @param internal the listener of TestNG itself.
+   * @param comparator the order of the listeners, or {@code null}.
+   * @throws ListenerInvocationException when a form of the listener method that takes {@code tm}
+   *     throws. An exception from a class in an {@code org.gradle.internal} package is ignored.
+   * @throws AssertionError when the status is not skip, failure or success.
+   */
   public static void runPostConfigurationListeners(
       ITestResult tr,
       @Nullable ITestNGMethod tm,
@@ -85,9 +116,9 @@ public final class TestListenerHelper {
     }
   }
 
-  // This method is added because Gradle which builds TestNG seems to be using an older version
-  // of TestNG that doesn't know about the new methods that we added and so it causes
-  // the TestNG build to keep failing.
+  // Gradle, which builds TestNG, can use an older TestNG. That version does not know the listener
+  // methods that take the test method, so a call to one of them can throw from Gradle code. Without
+  // this check, that exception breaks the build of TestNG.
   private static void ignoreInternalGradleException(Exception e) {
     if (!e.getClass().getPackage().getName().startsWith("org.gradle.internal")) {
       throw new ListenerInvocationException(e);
@@ -95,10 +126,12 @@ public final class TestListenerHelper {
   }
 
   /**
-   * Iterates through a bunch of listeners and invokes them.
+   * Calls the method of each listener that matches the status of {@code tr}, in the order of the
+   * list. A failure from a timeout calls {@code onTestFailedWithTimeout}.
    *
-   * @param tr - The {@link ITestResult} object that is to be fed into a listener when invoking it.
-   * @param listeners - A list of {@link ITestListener} objects which are to be invoked.
+   * @param tr the test result to give to each listener.
+   * @param listeners the test listeners.
+   * @throws AssertionError when the status has no listener method, for example {@code CREATED}.
    */
   public static void runTestListeners(ITestResult tr, List<ITestListener> listeners) {
     for (ITestListener itl : listeners) {
@@ -129,8 +162,13 @@ public final class TestListenerHelper {
   }
 
   /**
-   * @return all the @Listeners annotations found in the current class and its superclasses and
-   *     inherited interfaces.
+   * Finds the listener classes that {@code @Listeners} annotations name. It reads {@code cls}, its
+   * superclasses, and the interfaces that they implement.
+   *
+   * @param cls the test class.
+   * @param finder the annotation finder.
+   * @return the listener classes, each one once, and the listener factory class, if any.
+   * @throws TestNGException when two different listener factory classes are found.
    */
   public static ListenerHolder findAllListeners(Class<?> cls, IAnnotationFinder finder) {
     ListenerHolder result = new ListenerHolder();
@@ -147,7 +185,20 @@ public final class TestListenerHelper {
     return result;
   }
 
-  /** @deprecated - This method stands deprecated as of TestNG version <code>7.10.0</code> */
+  /**
+   * Returns the listener factory of a test class.
+   *
+   * <p>It uses an instance of {@code factoryClass} that the class finder already has. Without one,
+   * it creates a new instance with {@code objectFactory}.
+   *
+   * @param objectFactory creates the factory when the class finder has no instance.
+   * @param finder the class finder, or {@code null}.
+   * @param factoryClass the class of the listener factory.
+   * @param context the test context, for a {@link DefaultListenerFactory}.
+   * @return the listener factory, or {@code null} when {@code factoryClass} is {@code null}.
+   * @throws TestNGException when the factory cannot be created.
+   * @deprecated since 7.10.0.
+   */
   @Deprecated
   public static @Nullable ITestNGListenerFactory createListenerFactory(
       ITestObjectFactory objectFactory,
@@ -176,14 +227,22 @@ public final class TestListenerHelper {
     }
   }
 
+  /** The listener classes of a test class, and its listener factory class. */
   public static class ListenerHolder {
     private final List<Class<? extends ITestNGListener>> listenerClasses = new ArrayList<>();
     private @Nullable Class<? extends ITestNGListenerFactory> listenerFactoryClass;
 
+    /**
+     * Adds {@code c}, unless the holder has it already. A class that implements {@link
+     * ITestNGListenerFactory} also becomes the listener factory class.
+     *
+     * @param c the listener class.
+     * @throws TestNGException when the holder already has a different listener factory class.
+     */
     @SuppressWarnings("unchecked")
     public void addListener(Class<? extends ITestNGListener> c) {
-      // @Listener annotation is now inheritable. So let's add it ONLY
-      // if it wasn't added already
+      // A subclass gets the @Listeners annotation of its superclass too, so a class can come more
+      // than once. Add it only once.
       if (!listenerClasses.contains(c)) {
         listenerClasses.add(c);
       }
@@ -197,9 +256,8 @@ public final class TestListenerHelper {
         return;
       }
       if (listenerFactoryClass != null) {
-        // Let's say we already know of a ListenerFactoryClass called `MyFactory`.
-        // Now we are stumbling into another ListenerFactoryClass called `YourFactory`
-        // We need to throw an exception, because we can ONLY deal with 1 listener factory.
+        // TestNG can use only one listener factory. For example, with MyFactory known already, a
+        // second class YourFactory is an error.
         throw new TestNGException(
             "Found more than one class implementing ITestNGListenerFactory:"
                 + c
@@ -209,17 +267,33 @@ public final class TestListenerHelper {
       listenerFactoryClass = c;
     }
 
+    /**
+     * Returns the listener classes, in the order in which they were added.
+     *
+     * @return the list itself, not a copy.
+     */
     public List<Class<? extends ITestNGListener>> getListenerClasses() {
       return listenerClasses;
     }
 
+    /**
+     * Returns the listener factory class.
+     *
+     * @return the class, or {@code null} when no listener class is a listener factory.
+     */
     public @Nullable Class<? extends ITestNGListenerFactory> getListenerFactoryClass() {
       return listenerFactoryClass;
     }
   }
 
+  /** Wraps an exception that a configuration listener throws. */
   static class ListenerInvocationException extends RuntimeException {
 
+    /**
+     * Wraps {@code cause}.
+     *
+     * @param cause the exception of the listener.
+     */
     public ListenerInvocationException(Throwable cause) {
       super(cause);
     }
