@@ -276,6 +276,18 @@ public class XMLStringBufferTest {
     assertThat(result.toString()).isEqualTo("<![CDATA[ab\nc]]>" + EOL);
   }
 
+  @Test
+  public void addCDATAKeepsTabs() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("java.lang.RuntimeException\n\tat test.Sample.run(Sample.java:1)");
+
+    assertThat(result.toString())
+        .isEqualTo(
+            "<![CDATA[java.lang.RuntimeException\n\tat test.Sample.run(Sample.java:1)]]>" + EOL);
+  }
+
   /** U+1F600, so a surrogate pair, which is the one thing the two paths could read differently. */
   private static final String SUPPLEMENTARY = new String(Character.toChars(0x1F600));
 }

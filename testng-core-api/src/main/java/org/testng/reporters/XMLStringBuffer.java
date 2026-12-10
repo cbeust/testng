@@ -306,7 +306,9 @@ public class XMLStringBuffer {
   private void appendCDATA(@Nullable String content) {
     if (content != null) {
       // Solution from https://coderanch.com/t/455930/java/Remove-control-characters
-      content = content.replaceAll("[\\p{Cc}&&[^\\r\\n]]", "");
+      // Tab, line feed and carriage return are allowed in XML, and a stack trace needs all three:
+      // Throwable.printStackTrace starts each frame with a tab.
+      content = content.replaceAll("[\\p{Cc}&&[^\\t\\r\\n]]", "");
     }
     if (content == null) {
       m_buffer.append("<![CDATA[null]]>");
