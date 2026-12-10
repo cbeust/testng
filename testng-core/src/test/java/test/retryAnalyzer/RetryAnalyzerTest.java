@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ITestResult;
@@ -44,6 +45,8 @@ import test.retryAnalyzer.issue2798.TestClassSample;
 import test.retryAnalyzer.issue3231.InvocationCountRetrySample;
 import test.retryAnalyzer.issue3231.MutationSample;
 import test.retryAnalyzer.issue3231.RetryLimitSample;
+import test.retryAnalyzer.successpercentage.RetriedInvocationsSample;
+import test.retryAnalyzer.successpercentage.RetriedRowsSample;
 
 public class RetryAnalyzerTest extends SimpleBaseTest {
 
@@ -54,6 +57,70 @@ public class RetryAnalyzerTest extends SimpleBaseTest {
     tng.run();
     // 2 invocations * 2 attempts each = 4 total calls
     assertThat(InvocationCountRetrySample.invocationCount.get()).isEqualTo(4);
+  }
+
+  @Test(description = "The failures of a retried invocation count for the invocations that follow")
+  public void testFailuresOfRetriedInvocationsCountForSuccessPercentage() {
+    TestNG tng = create(RetriedInvocationsSample.class);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    tng.addListener(tla);
+    tng.run();
+    // Every attempt fails and each invocation is retried once. With successPercentage = 50, half
+    // of the invocations may fail.
+    assertThat(countByMethod(tla.getSkippedTests()))
+        .containsEntry("twoInvocations", 2L)
+        .containsEntry("fourInvocations", 4L);
+    assertThat(countByMethod(tla.getFailedButWithinSuccessPercentageTests()))
+        .containsEntry("twoInvocations", 1L)
+        .containsEntry("fourInvocations", 2L);
+    assertThat(countByMethod(tla.getFailedTests()))
+        .containsEntry("twoInvocations", 1L)
+        .containsEntry("fourInvocations", 2L);
+  }
+
+  @Test(
+      description =
+          "The rows that follow a retried row count their failures for the next invocations")
+  public void testFailuresOfRowsAfterRetriedRowsCountForSuccessPercentage() {
+    TestNG tng = create(RetriedRowsSample.class);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    tng.addListener(tla);
+    tng.run();
+    // Every attempt fails. The first two rows are retried once in each of the 3 invocations, so
+    // each invocation retries two rows before the last one runs.
+    assertThat(countByRow(tla.getSkippedTests()))
+        .containsOnlyKeys("retried first", "retried second")
+        .containsEntry("retried first", 3L)
+        .containsEntry("retried second", 3L);
+    // With successPercentage = 50, a row may fail once in 3 invocations. The last row is never
+    // retried: its first failure is within the success percentage, the next two are failures.
+    assertThat(countByRow(tla.getFailedButWithinSuccessPercentageTests()))
+        .containsEntry("never retried", 1L);
+    assertThat(countByRow(tla.getFailedTests())).containsEntry("never retried", 2L);
+    // The final failures of a retried row happen in its retry, which counts the failures of each
+    // row from zero: that is a separate issue, so only their number is checked here.
+    Map<String, Long> finalFailures =
+        countByRow(
+            Stream.concat(
+                    tla.getFailedButWithinSuccessPercentageTests().stream(),
+                    tla.getFailedTests().stream())
+                .collect(Collectors.toList()));
+    assertThat(finalFailures)
+        .containsEntry("retried first", 3L)
+        .containsEntry("retried second", 3L)
+        .containsEntry("never retried", 3L);
+  }
+
+  private static Map<String, Long> countByRow(List<ITestResult> results) {
+    return results.stream()
+        .collect(
+            Collectors.groupingBy(
+                result -> String.valueOf(result.getParameters()[0]), Collectors.counting()));
+  }
+
+  private static Map<String, Long> countByMethod(List<ITestResult> results) {
+    return results.stream()
+        .collect(Collectors.groupingBy(ITestResult::getName, Collectors.counting()));
   }
 
   @Test(description = "GITHUB-3231")

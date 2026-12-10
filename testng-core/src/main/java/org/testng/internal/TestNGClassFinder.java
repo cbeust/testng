@@ -28,7 +28,12 @@ import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.xml.XmlClass;
 
 /**
- * This class creates an ITestClass from a test class.
+ * Finds the test classes of a {@code <test>} and creates an {@link IClass} for each one.
+ *
+ * <p>The constructor does all the work. It skips each class that has no TestNG annotation. It runs
+ * each enabled {@code @Factory} method or constructor of the other classes, and adds the classes of
+ * the instances that the factory returns. It also runs a method with {@code @ObjectFactory} to get
+ * the object factory, when one of the classes has such a method.
  *
  * @author <a href="mailto:cedric@beust.com">Cedric Beust</a>
  */
@@ -43,10 +48,29 @@ public class TestNGClassFinder extends BaseClassFinder {
 
   private @Nullable String m_factoryCreationFailedMessage = null;
 
+  /**
+   * Returns the message of the last factory that this finder called, about a call that created no
+   * instance. Each factory call replaces the message. A factory in a class that another factory
+   * created runs in a nested finder, and its message is not kept here.
+   *
+   * @return the message, or {@code null} when that factory created an instance in each call.
+   */
   public @Nullable String getFactoryCreationFailedMessage() {
     return m_factoryCreationFailedMessage;
   }
 
+  /**
+   * Finds the test classes and runs their factories. Call {@link #findTestClasses()} to get the
+   * result.
+   *
+   * @param cim the classes of the {@code <test>}, with the {@code <class>} tags that name them.
+   * @param instanceMap the instances that already exist for each class. The first instance of a
+   *     class becomes the instance of its {@link IClass}.
+   * @param configuration gives the annotation finder and the object factory.
+   * @param testContext the context of the {@code <test>}.
+   * @param holder the data provider listeners and interceptors for the factories.
+   * @throws IllegalArgumentException when {@code instanceMap} is {@code null}.
+   */
   public TestNGClassFinder(
       ClassInfoMap cim,
       Map<Class<?>, List<IObject.IdentifiableObject>> instanceMap,
@@ -61,7 +85,7 @@ public class TestNGClassFinder extends BaseClassFinder {
     this.holder = holder;
     annotationFinder = configuration.getAnnotationFinder();
 
-    // Find all the new classes and their corresponding instances
+    // The classes to examine. A factory can add more classes later.
     Set<Class<?>> allClasses = cim.getClasses();
 
     objectFactory =
@@ -74,9 +98,7 @@ public class TestNGClassFinder extends BaseClassFinder {
       processClass(cim, instanceMap, configuration, cls);
     }
 
-    //
-    // Add all the instances we found to their respective IClasses
-    //
+    // Give each IClass the instances that the factories created for its class.
     for (Map.Entry<Class<?>, List<IObject.IdentifiableObject>> entry : m_instanceMap.entrySet()) {
       Class<?> clazz = entry.getKey();
       for (IObject.IdentifiableObject instance : entry.getValue()) {
@@ -104,7 +126,7 @@ public class TestNGClassFinder extends BaseClassFinder {
     IObject.IdentifiableObject thisInstance =
         allInstances != null && !allInstances.isEmpty() ? allInstances.get(0) : null;
 
-    // If annotation class and instances are abstract, skip them
+    // Skip an abstract class that has no instance, because TestNG cannot create one.
     if ((null == thisInstance) && Modifier.isAbstract(cls.getModifiers())) {
       Utils.log("", 5, "[WARN] Found an abstract class with no valid instance attached: " + cls);
       return;
@@ -188,8 +210,8 @@ public class TestNGClassFinder extends BaseClassFinder {
       return moreClasses;
     }
 
-    // If the factory returned IInstanceInfo, get the class from it,
-    // otherwise, just call getClass() on the returned instances
+    // Find the class of each instance that the factory returned. Read it from an IInstanceInfo, or
+    // else from the instance itself.
     int i = 0;
     for (IParameterInfo o : fm.invoke()) {
       if (o == null) {
@@ -198,8 +220,8 @@ public class TestNGClassFinder extends BaseClassFinder {
       }
       Class<?> oneMoreClass;
       if (o.isLazilyInitialized()) {
-        // Lazy (constructor) factory: the produced class is the declaring class, known without
-        // instantiating the instance. Never an IInstanceInfo (those keep the eager path below).
+        // A lazy factory is a constructor, so its class is the declaring class. TestNG does not
+        // create the instance to read it. A lazy instance is never an IInstanceInfo.
         addInstance(new IObject.IdentifiableObject(o));
         oneMoreClass = o.getTargetClass();
       } else {
@@ -289,7 +311,12 @@ public class TestNGClassFinder extends BaseClassFinder {
   }
 
   /**
-   * @return true if this class contains TestNG annotations (either on itself or on a superclass).
+   * Tells whether the class, or one of its superclasses, has a TestNG annotation. The search looks
+   * at the class, its methods and its public constructors.
+   *
+   * @return {@code true} when it finds a TestNG annotation.
+   * @throws TestNGException when a class reference cannot be resolved and a {@code <class>} tag
+   *     names the class.
    */
   private static boolean isTestNGClass(
       Class<?> c, IAnnotationFinder annotationFinder, @Nullable XmlClass xmlClass) {
@@ -303,8 +330,8 @@ public class TestNGClassFinder extends BaseClassFinder {
           for (Method m : getAvailableMethods(cls)) {
             IAnnotation ma = annotationFinder.findAnnotation(cls, m, annotation);
             if (null != ma) {
-              // Don't short circuit. Lets run for all methods across all classes.
-              // This will in turn ensure that "IgnoreListener" will get called for all the combo.
+              // Do not stop at the first match. A lookup can run the annotation transformers, such
+              // as IgnoreListener. So look at each method, class and constructor.
               result = true;
             }
           }
@@ -312,8 +339,7 @@ public class TestNGClassFinder extends BaseClassFinder {
           // Try on the class
           IAnnotation a = annotationFinder.findAnnotation(cls, annotation);
           if (null != a) {
-            // Don't short circuit. Lets run for all methods across all classes.
-            // This will in turn ensure that "IgnoreListener" will get called for all the combo.
+            // Do not stop at the first match. See the comment on the methods above.
             result = true;
           }
 
@@ -321,8 +347,7 @@ public class TestNGClassFinder extends BaseClassFinder {
           for (Constructor<?> ctor : cls.getConstructors()) {
             IAnnotation ca = annotationFinder.findAnnotation(ctor, annotation);
             if (null != ca) {
-              // Don't short circuit. Lets run for all methods across all classes.
-              // This will in turn ensure that "IgnoreListener" will get called for all the combo.
+              // Do not stop at the first match. See the comment on the methods above.
               result = true;
             }
           }
@@ -357,10 +382,9 @@ public class TestNGClassFinder extends BaseClassFinder {
     Object wrapped = o.getInstance();
     Class<?> key = wrapped.getClass();
     if (wrapped instanceof IParameterInfo) {
-      // Use the target class, which a lazy IParameterInfo can answer without instantiating its
-      // (not-yet-created) instance.
-      // A lazy IParameterInfo whose construction failed has no target class; fall back to the
-      // wrapper's own class rather than dropping the instance.
+      // Use the target class. A lazy IParameterInfo knows it without creating the instance.
+      // A lazy IParameterInfo that failed to build has no target class. Then use the class of the
+      // wrapper, so the instance is not lost.
       Class<?> targetClass = ((IParameterInfo) wrapped).getTargetClass();
       if (targetClass != null) {
         key = targetClass;

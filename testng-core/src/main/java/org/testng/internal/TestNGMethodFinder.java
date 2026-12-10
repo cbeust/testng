@@ -25,7 +25,10 @@ import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.xml.XmlTest;
 
-/** The default strategy for finding test methods: look up annotations @Test in front of methods. */
+/**
+ * Finds the test methods and the configuration methods of a class by their annotations. This is the
+ * finder that TestNG uses by default.
+ */
 public class TestNGMethodFinder implements ITestMethodFinder {
   enum MethodType {
     BEFORE_SUITE,
@@ -45,11 +48,30 @@ public class TestNGMethodFinder implements ITestMethodFinder {
   private final IAnnotationFinder annotationFinder;
   private final Comparator<ITestNGMethod> comparator;
 
+  /**
+   * Creates a finder that adds no order of its own to the configuration methods. The methods still
+   * follow their dependencies, the class hierarchy and their priority. Methods that these rules do
+   * not order have no set order.
+   *
+   * @param objectFactory goes to each method that the finder creates.
+   * @param runInfo the method selectors that filter the configuration methods.
+   * @param annotationFinder finds the annotations.
+   */
   public TestNGMethodFinder(
       ITestObjectFactory objectFactory, RunInfo runInfo, IAnnotationFinder annotationFinder) {
     this(objectFactory, runInfo, annotationFinder, MethodSorting.NONE);
   }
 
+  /**
+   * Creates a finder that sorts the configuration methods. The methods follow their dependencies
+   * and the class hierarchy. Within those rules, the finder sorts them by priority, and then with
+   * the comparator.
+   *
+   * @param objectFactory goes to each method that the finder creates.
+   * @param runInfo the method selectors that filter the configuration methods.
+   * @param annotationFinder finds the annotations.
+   * @param comparator sorts the configuration methods that have the same priority.
+   */
   public TestNGMethodFinder(
       ITestObjectFactory objectFactory,
       RunInfo runInfo,
@@ -208,7 +230,7 @@ public class TestNGMethodFinder implements ITestMethodFinder {
             isAfterTestMethod,
             ignoreFailure,
             beforeGroups,
-            afterGroups); /* @@@ */
+            afterGroups);
       }
     }
 
@@ -231,8 +253,8 @@ public class TestNGMethodFinder implements ITestMethodFinder {
     if (!isInheritGroups || !isBeforeAfterGroups) {
       return groups.length > 0;
     }
-    // Confine honouring of group inheritance ONLY to BeforeGroups|AfterGroups annotation
-    // This will ensure that we are backward compatible.
+    // Only @BeforeGroups and @AfterGroups take the groups of the class-level @Test. The other
+    // configuration annotations keep the old behavior.
     ITestAnnotation test = AnnotationHelper.findTest(finder, clazz);
     if (test == null) {
       return groups.length > 0;

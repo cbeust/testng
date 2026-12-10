@@ -17,9 +17,14 @@ import org.testng.ITestResult;
 import org.testng.xml.XmlTest;
 
 /**
- * Represents a proxy for an actual instance of {@link ITestNGMethod} but with the exception that it
- * generates a unique hashcode that is different from the original {@link ITestNGMethod} instance
- * that it wraps.
+ * Wraps a test method so that the method graph can hold the method a second time. Each call goes to
+ * the wrapped method, except {@link #hashCode()}, {@link #equals(Object)} and {@link
+ * #getInstanceId()}.
+ *
+ * <p>The hash code is the hash code of the wrapped method times a random number. So it almost
+ * always differs from the hash code of the wrapped method. The wrapper equals the wrapped method,
+ * but a wrapped {@link BaseTestMethod} does not equal the wrapper. This breaks the contracts of
+ * {@link Object#equals(Object)} and {@link Object#hashCode()}. Only the method graph relies on it.
  */
 public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
   private final ITestNGMethod testNGMethod;
@@ -27,6 +32,13 @@ public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
 
   private final @Nullable UUID uuid;
 
+  /**
+   * Wraps a test method. When the method is a {@link BaseTestMethod}, the wrapper takes the id of
+   * the test instance of the method. That id is {@code null} when the method has no instance. For
+   * any other method, the wrapper makes a random id.
+   *
+   * @param testNGMethod the method to wrap.
+   */
   public WrappedTestNGMethod(ITestNGMethod testNGMethod) {
     this.testNGMethod = testNGMethod;
     uuid =
@@ -36,8 +48,11 @@ public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
   }
 
   /**
-   * True when {@link #getInstanceId()} is the delegate's id. A wrapper around anything else invents
-   * a UUID so the graph can hold a duplicate, and that UUID is not a configuration index key.
+   * Tells whether {@link #getInstanceId()} is the instance id of the wrapped method. A wrapper
+   * around a method that is not a {@link BaseTestMethod} makes a random id. The index of
+   * configuration methods has no entry for that id.
+   *
+   * @return {@code true} when the wrapped method is a {@link BaseTestMethod}.
    */
   public boolean hasDelegatedInstanceId() {
     return testNGMethod instanceof BaseTestMethod;
