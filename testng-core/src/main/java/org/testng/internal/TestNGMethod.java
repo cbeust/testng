@@ -209,6 +209,8 @@ public class TestNGMethod extends BaseTestMethod {
     clone.setSkipFailedInvocations(skipFailedInvocations());
     clone.setInvocationNumbers(getInvocationNumbers());
     clone.setPriority(getPriority());
+    // The constructor that made the clone does not read the @Test annotation, so copy them too
+    clone.m_attributes = getAttributes();
 
     return clone;
   }
