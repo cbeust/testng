@@ -392,6 +392,7 @@
       <class name="org.testng.inheritance.github949.Github949Test"/>
       <class name="org.testng.inheritance.issue2489.IssueTest"/>
       <class name="org.testng.inheritance.issue3674.IssueTest"/>
+      <class name="org.testng.inheritance.issue3693.IssueTest"/>
     </classes>
   </test>
 

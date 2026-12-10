@@ -109,6 +109,10 @@ public class IssueTest extends SimpleBaseTest {
 
     private final List<String> entries = new ArrayList<>();
 
+    public List<String> entries() {
+      return entries;
+    }
+
     @Override
     public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
       ITestNGMethod testMethod = method.getTestMethod();

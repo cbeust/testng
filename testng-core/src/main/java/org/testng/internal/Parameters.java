@@ -66,7 +66,20 @@ import org.testng.util.Strings;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
-/** Methods that bind parameters declared in testng.xml to actual values used to invoke methods. */
+/**
+ * Builds the arguments for a test method, a configuration method, a {@code @Factory} method or the
+ * constructor of a test class.
+ *
+ * <p>The values come from these places:
+ *
+ * <ul>
+ *   <li>The {@code <parameter>} tags of testng.xml, and system properties with the same names.
+ *   <li>The {@code @Optional} values.
+ *   <li>Native injection, for types such as {@link ITestContext} and {@link Method}.
+ *   <li>A data provider.
+ *   <li>The {@link IParameterResolver}s of the suite.
+ * </ul>
+ */
 public class Parameters {
 
   private static final List<Class<? extends Annotation>> annotationList =
@@ -85,6 +98,9 @@ public class Parameters {
 
   private static final Map<String, List<Class<?>>> mapping = new HashMap<>();
   /*
+           The types that native injection can give to each kind of method. The map below holds the
+           same table.
+
            +--------------+--------------+---------+--------+----------+-------------+
            |  Annotation  | ITestContext | XmlTest | Method | Object[] | ITestResult |
            +--------------+--------------+---------+--------+----------+-------------+
@@ -138,7 +154,20 @@ public class Parameters {
     mapping.put(Factory.class.getSimpleName(), ctxTest);
   }
 
-  /** Creates the parameters needed for constructing a test class instance. */
+  /**
+   * Creates the arguments for a constructor of a test class, from the names that its
+   * {@code @Parameters} annotation gives.
+   *
+   * @param ctor the constructor.
+   * @param methodAnnotation the name of the annotation, for the error messages.
+   * @param finder the annotation finder.
+   * @param parameterNames the names of the testng.xml parameters, one for each parameter that
+   *     TestNG does not inject.
+   * @param params the testng.xml parameters.
+   * @param xmlSuite the suite. Its file name is in the error messages.
+   * @return the arguments.
+   * @throws TestNGException when a parameter has no value and no {@code @Optional} value.
+   */
   public static Object[] createInstantiationParameters(
       Constructor<?> ctor,
       String methodAnnotation,
@@ -158,13 +187,20 @@ public class Parameters {
   }
 
   /**
-   * Creates the parameters needed for the specified <code>@Configuration</code> <code>Method</code>
-   * .
+   * Creates the arguments for a configuration method.
    *
-   * @param m the configuraton method
-   * @param currentTestMethod the current @Test method or <code>null</code> if no @Test is available
-   *     (this is not only in case the configuration method is a @Before/@AfterMethod
-   * @param finder the annotation finder
+   * @param m the configuration method.
+   * @param params the testng.xml parameters.
+   * @param parameterValues the arguments of the test method, or {@code null}. A parameter of type
+   *     {@code Object[]} gets them.
+   * @param currentTestMethod the test method that the configuration method runs for, for example
+   *     for a {@code @BeforeMethod} method. It is {@code null} for a {@code @BeforeClass} method.
+   * @param finder the annotation finder.
+   * @param xmlSuite the suite. Its file name is in the error messages.
+   * @param ctx the test context.
+   * @param testResult the result of the test method, or {@code null}.
+   * @return the arguments.
+   * @throws TestNGException when a parameter cannot get a value.
    */
   public static Object[] createConfigurationParameters(
       Method m,
@@ -297,11 +333,11 @@ public class Parameters {
   }
 
   /**
-   * Remove injected types from parameterTypes and optionalValues
+   * Leaves out each parameter of a type that TestNG injects, with its optional value.
    *
-   * @param parameterTypes - The parameter types to be used
-   * @param optionalValues - The optional values to be considered.
-   * @return the types and optional values TestNG does not supply itself
+   * @param parameterTypes the parameter types.
+   * @param optionalValues the {@code @Optional} values, one for each parameter.
+   * @return the types and the optional values that TestNG does not supply itself.
    */
   static FilteredParameterTypes filterOutInjectedTypesFromOptionalValues(
       Class<?>[] parameterTypes, String[] optionalValues) {
@@ -310,9 +346,9 @@ public class Parameters {
   }
 
   /**
-   * Drops the positions a predicate rejects from the parameter types and, in lockstep, from their
-   * optional values. The two arrays are positional and the annotation finder produces one optional
-   * value per parameter, so they are walked together or the pairing is lost.
+   * Leaves out each position that {@code drop} accepts, from the parameter types and from the
+   * optional values. The annotation finder gives one optional value for each parameter. So the two
+   * arrays must lose the same positions, or a value no longer belongs to its type.
    */
   private static FilteredParameterTypes filterOut(
       Class<?>[] parameterTypes, String[] optionalValues, IntPredicate drop) {
@@ -329,7 +365,7 @@ public class Parameters {
         keptTypes.toArray(new Class<?>[0]), keptOptionalValues.toArray(new String[0]));
   }
 
-  /** The parameter types and optional values left once a filter has dropped some positions. */
+  /** The parameter types and the optional values that are left after a filter. */
   static final class FilteredParameterTypes {
     private final Class<?>[] parameterTypes;
     private final String[] optionalValues;
@@ -363,8 +399,8 @@ public class Parameters {
   }
 
   /**
-   * @return An array of parameters suitable to invoke this method, possibly picked from the
-   *     property file
+   * Creates the arguments for a method. A value comes from a system property, from testng.xml, from
+   * an {@code @Optional} value, or from native injection.
    */
   private static Object[] createParametersForMethod(
       ConstructorOrMethod method,
@@ -379,15 +415,15 @@ public class Parameters {
       return new Object[0];
     }
 
-    // A parameter a resolver owns is neither TestNG's to inject nor testng.xml's to supply, so it
-    // is taken out before both checks below: the native injection check would reject it, and the
-    // value lookup would produce a value for it that nothing consumes.
+    // TestNG does not inject a parameter that a resolver owns, and testng.xml does not supply it.
+    // So leave it out before the two checks below. The native injection check would reject it, and
+    // the lookup would find a value for it that nothing uses.
     FilteredParameterTypes unresolved =
         filterOutResolvedParameters(method, parameterTypes, optionalValues, resolved);
 
-    // Gate on the same set that is checked: an @Optional carried by a parameter the resolver owns
-    // says nothing about the parameters it does not own, and reading the unfiltered values here
-    // would skip the check for them entirely. With no resolver in play this is the same array.
+    // Read the optional values of the same parameters that the check reads. An @Optional on a
+    // parameter that a resolver owns says nothing about the others. With the full array, the check
+    // would not run for them. Without a resolver, the two arrays are the same.
     if (areAllOptionalValuesNull(unresolved.getOptionalValues())) {
       checkParameterTypes(
           method.getName(), unresolved.getParameterTypes(), methodAnnotation, parameterNames);
@@ -424,11 +460,13 @@ public class Parameters {
   }
 
   /**
-   * The parameter types, and their optional values, that TestNG still has to account for itself. A
-   * parameter an {@link IParameterResolver} owns is supplied by that resolver, so it is neither
-   * checked against the native injection rules -- which is what lets a test method declare one
-   * without a data provider -- nor looked up in testng.xml. With no resolver in play both arrays
-   * are handed back untouched, and the method is not reflected on a second time.
+   * Leaves out each parameter that an {@link IParameterResolver} owns, with its optional value. The
+   * resolver gives its value. So the native injection rules do not apply to it, and TestNG does not
+   * look for it in testng.xml. That is why a test method can have such a parameter without a data
+   * provider.
+   *
+   * <p>Without a resolver, it returns the two arrays as they are, and does not read the method
+   * again.
    */
   private static FilteredParameterTypes filterOutResolvedParameters(
       ConstructorOrMethod method,
@@ -449,7 +487,9 @@ public class Parameters {
     return ReflectionRecipes.getConstructorParameters(method.requireConstructor());
   }
 
-  /** How {@code handleParameters} and its callers spell the {@code @Test} annotation. */
+  /**
+   * The name of the {@code @Test} annotation, as {@code handleParameters} and its callers write it.
+   */
   public static final String TEST_ANNOTATION = "@" + Test.class.getSimpleName();
 
   private static boolean canInject(String annotation) {
@@ -472,8 +512,8 @@ public class Parameters {
       }
     }
     if (parameterNames.length == 0) {
-      // parameterNames is usually populated via the @Parameters annotation, so we would need to
-      // apply our logic only when @Parameters annotation is not involved.
+      // The names usually come from @Parameters. Without them, TestNG must inject each parameter.
+      // So each type must be one that TestNG can inject into this kind of method.
       boolean invalid = (totalLength != 0) || !validParameters(methodAnnotation, parameterTypes);
       if (invalid) {
         String annotation = methodAnnotation;
@@ -606,8 +646,14 @@ public class Parameters {
   }
 
   /**
-   * Find the data provider info (data provider name and class) on either @Test(dataProvider),
-   * <code>@Factory(dataProvider)</code> on a method or @Factory(dataProvider) on a constructor.
+   * Finds the annotation that names the data provider and its class. It looks in this order:
+   *
+   * <ol>
+   *   <li>{@code @Factory} on a constructor.
+   *   <li>{@code @Test} on the method, with the values of a {@code @Test} on the class as defaults.
+   *   <li>{@code @Factory} on the method.
+   *   <li>{@code @Test} on the class.
+   * </ol>
    */
   private static @Nullable IDataProvidable findDataProviderInfo(
       ITestClass clazz, ConstructorOrMethod m, IAnnotationFinder finder) {
@@ -619,9 +665,7 @@ public class Parameters {
     // @Test(dataProvider) on a method
     ITestAnnotation result = AnnotationHelper.findTest(finder, m.getMethod());
     if (result != null) {
-      // We may have a class level @Test annotation on which there might have been a data provider
-      // defined
-      // @Test(dataProvider) on a class
+      // A @Test on the class can name a data provider too.
       ITestAnnotation classLevel = AnnotationHelper.findTest(finder, clazz.getRealClass());
       if (classLevel == null) {
         return result;
@@ -638,7 +682,7 @@ public class Parameters {
   }
 
   private static IDataProvidable merge(ITestAnnotation methodLevel, ITestAnnotation classLevel) {
-    // If no data provider information was provided at class level, then exit
+    // The @Test on the class names no data provider, so the method keeps its own values.
     if (isDataProviderClassEmpty(classLevel) && isDataProviderNameEmpty(classLevel)) {
       return methodLevel;
     }
@@ -675,7 +719,17 @@ public class Parameters {
     return Strings.isNullOrEmpty(annotation.getDataProvider());
   }
 
-  /** Find a method that has a @DataProvider(name=name) */
+  /**
+   * Finds the {@code @DataProvider} method with the name {@code name}.
+   *
+   * <p>It searches {@code dataProviderClass}, unless that is {@code null} or the test class is
+   * abstract. Then it searches the test class. A data provider method that is not static needs an
+   * instance. In {@code dataProviderClass}, TestNG creates one. In the test class, it uses {@code
+   * instance}, or tries to create one.
+   *
+   * @return the data provider, or {@code null} when there is none.
+   * @throws TestNGException when two data providers have the name.
+   */
   private static @Nullable IDataProviderMethod findDataProvider(
       ITestObjectFactory objectFactory,
       @Nullable Object instance,
@@ -707,7 +761,7 @@ public class Parameters {
         CreationAttributes attributes = new CreationAttributes(context, basic, null);
         instanceToUse = dispenser.dispense(attributes);
       }
-      // Not a static method but no instance exists, then create new one if possible
+      // A method that is not static needs an instance. When there is none, try to create one.
       if ((m.getModifiers() & Modifier.STATIC) == 0 && instanceToUse == null) {
         try {
           instanceToUse = objectFactory.newInstance(cls);
@@ -752,9 +806,7 @@ public class Parameters {
     String[] extraOptionalValues = extractOptionalValues(finder, m);
 
     Object[] extraParameters;
-    //
-    // Try to find an @Parameters annotation
-    //
+    // The @Parameters annotation gives the names of the testng.xml parameters.
     IParametersAnnotation annotation = finder.findAnnotation(m, IParametersAnnotation.class);
     Class<?>[] types = m.getParameterTypes();
     if (null != annotation) {
@@ -764,23 +816,18 @@ public class Parameters {
               m, types, extraOptionalValues, atName, parameterNames, params, xmlSuite, resolved);
     }
 
-    //
-    // Else, use the deprecated syntax
-    //
+    // Without @Parameters, the values come from native injection and @Optional.
     else {
       extraParameters =
           createParametersForMethod(
               m, types, extraOptionalValues, atName, new String[0], params, xmlSuite, resolved);
     }
 
-    //
-    // Add the extra parameters we found
-    //
     Collections.addAll(result, extraParameters);
 
-    // If the method declared an Object[] parameter and we have parameter values, inject them. The
-    // slot is counted among the parameters that reached this point: a parameter a resolver owns
-    // is not in the list, so its position must not be either.
+    // A parameter of type Object[] gets the parameter values. Count its position among the
+    // parameters in the list. A parameter that a resolver owns is not in the list, so do not count
+    // its position.
     Parameter[] declared = resolved.isEmpty() ? null : extractParameters(m);
     int slot = 0;
     for (int i = 0; i < types.length; i++) {
@@ -797,10 +844,9 @@ public class Parameters {
   }
 
   /**
-   * If the method has parameters, fill them in. Either by using a @DataProvider if any was
-   * provided, or by looking up <code>&lt;parameters&gt;</code> in testng.xml
-   *
-   * @return An Iterator over the values for each parameter of this method.
+   * Finds the arguments of a {@code @Test} method, with no {@link IParameterResolver}. See {@link
+   * #handleParameters(ITestObjectFactory, ITestNGMethod, Map, Object, MethodParameters, XmlSuite,
+   * IAnnotationFinder, Object, DataProviderHolder, String, Collection)}.
    */
   public static ParameterHolder handleParameters(
       ITestObjectFactory objectFactory,
@@ -826,10 +872,9 @@ public class Parameters {
   }
 
   /**
-   * If the method has parameters, fill them in. Either by using a @DataProvider if any was
-   * provided, or by looking up <code>&lt;parameters&gt;</code> in testng.xml
-   *
-   * @return An Iterator over the values for each parameter of this method.
+   * Finds the arguments of a method, with no {@link IParameterResolver}. See {@link
+   * #handleParameters(ITestObjectFactory, ITestNGMethod, Map, Object, MethodParameters, XmlSuite,
+   * IAnnotationFinder, Object, DataProviderHolder, String, Collection)}.
    */
   public static ParameterHolder handleParameters(
       ITestObjectFactory objectFactory,
@@ -857,12 +902,33 @@ public class Parameters {
   }
 
   /**
-   * The same, for a run that registers {@link IParameterResolver}s. A resolver owns some of the
-   * parameters of a {@code @Test} method, so those must not be counted against the native injection
-   * rules -- nor, later, against the data provider row.
+   * Finds the arguments of a method.
    *
-   * @param parameterResolvers the resolvers registered for the suite the method belongs to.
-   * @return An Iterator over the values for each parameter of this method.
+   * <ul>
+   *   <li>With a data provider, each row of the data provider is the arguments of one invocation.
+   *   <li>Without one, there is one invocation. Its arguments come from testng.xml,
+   *       {@code @Optional} values and native injection.
+   * </ul>
+   *
+   * <p>A resolver can own a parameter of a {@code @Test} method. Then the native injection rules do
+   * not apply to that parameter, and later the data provider row does not count it.
+   *
+   * @param objectFactory creates the instances that a data provider needs.
+   * @param testMethod the method.
+   * @param allParameterNames receives the names of the parameters.
+   * @param instance the test instance, or {@code null}. A data provider that is not static runs on
+   *     it.
+   * @param methodParams the testng.xml parameters and the test context.
+   * @param xmlSuite the suite. Its file name is in the error messages.
+   * @param annotationFinder the annotation finder.
+   * @param fedInstance the object for a data provider parameter with {@code @TestInstance}, or
+   *     {@code null}.
+   * @param holder the data provider listeners and interceptors.
+   * @param annotationName the name of the annotation of the method, for example {@link
+   *     #TEST_ANNOTATION}.
+   * @param parameterResolvers the resolvers of the suite of the method.
+   * @return the arguments, one row for each invocation.
+   * @throws TestNGException when the data provider is not found, or when a parameter has no value.
    */
   public static ParameterHolder handleParameters(
       ITestObjectFactory objectFactory,
@@ -876,10 +942,7 @@ public class Parameters {
       DataProviderHolder holder,
       String annotationName,
       Collection<IParameterResolver> parameterResolvers) {
-    /*
-     * Do we have a @DataProvider? If yes, then we have several
-     * sets of parameters for this method
-     */
+    // With a @DataProvider, the method has one set of arguments for each row.
     final IDataProviderMethod dataProviderMethod =
         findDataProvider(
             objectFactory,
@@ -953,20 +1016,14 @@ public class Parameters {
       } while (shouldRetry);
 
       if (thrownException != null) {
-        // The only time when this will be true is when the following happens:
-        // 1. A Retry was involved with the data provider
-        // 2. The retry mechanism immediately returned false and thus causing
-        // a retry to not happen
-        // 3. Since a retry was not recommended the while loop would have exited but
-        // we still should have been failing the test since the data provider invocation
-        // failed.
+        // This happens only when the data provider failed, and its retry analyzer then said not to
+        // try again. The loop has stopped, but the test must still fail.
         throw thrownException;
       }
 
-      // Preserve a handle on the original closeable source before it is wrapped by
-      // FilteredParameters and any interceptors, so the resource can be released later - including
-      // if the setup below (listeners / filtering / interceptors) throws before a ParameterHolder
-      // takes ownership of it.
+      // Keep the source that can be closed, before FilteredParameters and the interceptors wrap it.
+      // Then TestNG can close it later. That is so also when the listeners, the filter or an
+      // interceptor below throws before a ParameterHolder takes the source.
       CloseableIterator<Object @Nullable []> closeableSource =
           Objects.requireNonNull(initParams, "the data provider produced no iterator");
       try {
@@ -975,7 +1032,8 @@ public class Parameters {
               dataProviderMethod, testMethod, methodParams.context);
         }
 
-        // If the data provider is restricting the indices to return, filter them out
+        // Hide the rows that the invocation numbers and the indices of the data provider leave out.
+        // When both lists are empty, each row stays.
         final List<Integer> allIndices = new ArrayList<>();
         allIndices.addAll(testMethod.getInvocationNumbers());
         allIndices.addAll(dataProviderMethod.getIndices());
@@ -1005,8 +1063,8 @@ public class Parameters {
             dataProviderMethod,
             closeableSource);
       } catch (RuntimeException | Error e) {
-        // Setup failed before the ParameterHolder could take ownership of the source, so no one
-        // else will close it; release it here so a Stream-backed data provider does not leak.
+        // No ParameterHolder has the source, so nothing else closes it. Close it here, so that a
+        // data provider that returns a Stream does not leak it.
         closeableSource.close();
         throw e;
       }
@@ -1015,11 +1073,8 @@ public class Parameters {
     } else {
       origin = ParameterOrigin.ORIGIN_XML;
     }
-    //
-    // Normal case: we have only one set of parameters coming from testng.xml
-    //
+    // Without a data provider, there is one set of arguments, from testng.xml.
     allParameterNames.putAll(methodParams.xmlParameters);
-    // Create an Object[][] containing just one row of parameters
     Object[][] allParameterValuesArray = new Object[1][];
     allParameterValuesArray[0] =
         createParameters(
@@ -1031,27 +1086,26 @@ public class Parameters {
             resolvedParameters(
                 testMethod, methodParams.context, annotationName, parameterResolvers));
 
-    // Mark that this method needs to have at least a certain
-    // number of invocations (needed later to call AfterGroups
-    // at the right time).
+    // Record the number of invocations. TestNG needs it later, to call @AfterGroups at the right
+    // time.
     testMethod.setParameterInvocationCount(allParameterValuesArray.length);
-    // Turn it into an Iterable
     Iterator<Object @Nullable []> parameters = new ArrayIterator(allParameterValuesArray);
 
     return new ParameterHolder(parameters, origin, null);
   }
 
   /**
-   * Gets an array of parameter values returned by data provider or the ones that are injected based
-   * on parameter type. The method also checks for {@code NoInjection} annotation
+   * Returns the arguments for {@code method}: the values of the data provider row, and the values
+   * that TestNG injects by type. A parameter with {@code @NoInjection} gets no injected value.
    *
-   * @param parameterValues parameter values from a data provider
-   * @param method method to be invoked
-   * @param context test context
-   * @deprecated since 7.13.0. This form knows nothing of the {@link IParameterResolver}s a run
-   *     registers, so a parameter one of them owns is counted against the data provider row and the
-   *     method fails on arity. Use {@link #injectParameters(Object[], ITestNGMethod, ITestContext,
-   *     Collection)}, which TestNG itself calls.
+   * @param parameterValues the values of a data provider row.
+   * @param method the method to call.
+   * @param context the test context.
+   * @return the arguments.
+   * @deprecated since 7.13.0. This form does not know the {@link IParameterResolver}s of the run.
+   *     So the data provider row must also supply a parameter that a resolver owns, and the call
+   *     fails when the row is too short. Use {@link #injectParameters(Object[], ITestNGMethod,
+   *     ITestContext, Collection)}, as TestNG does.
    */
   @Deprecated
   public static Object[] injectParameters(
@@ -1063,13 +1117,14 @@ public class Parameters {
   }
 
   /**
-   * The arguments an invocation that will only be reported would have had: a resolver-owned
-   * position holds {@code null} and no resolver runs, since nothing consumes what it would create.
+   * Returns the arguments for an invocation that TestNG reports but does not run. A position that a
+   * resolver owns holds {@code null}. No resolver runs, because nothing would use what it creates.
    *
-   * @param parameterValues parameter values from a data provider, empty when there is none
-   * @param testMethod the test method that is reported
-   * @param context test context
-   * @param parameterResolvers the resolvers registered for the suite the method belongs to
+   * @param parameterValues the values of a data provider row, or an empty array without one.
+   * @param testMethod the test method that TestNG reports.
+   * @param context the test context.
+   * @param parameterResolvers the resolvers of the suite of the method.
+   * @return the arguments.
    */
   public static Object[] parametersForReporting(
       Object[] parameterValues,
@@ -1087,13 +1142,15 @@ public class Parameters {
   }
 
   /**
-   * The same, for a run that registers {@link IParameterResolver}s: a parameter a resolver owns is
-   * left out of the matching and its value is placed back at its declared position.
+   * Returns the arguments for {@code testMethod}, as {@link #injectParameters(Object[], Method,
+   * ITestContext)} does. A parameter that a resolver owns does not take a value from the row. The
+   * resolver gives its value, at the position of the parameter.
    *
-   * @param parameterValues parameter values from a data provider, empty when there is none
-   * @param testMethod the test method to be invoked
-   * @param context test context
-   * @param parameterResolvers the resolvers registered for the suite the method belongs to
+   * @param parameterValues the values of a data provider row, or an empty array without one.
+   * @param testMethod the test method to call.
+   * @param context the test context.
+   * @param parameterResolvers the resolvers of the suite of the method.
+   * @return the arguments.
    */
   public static Object[] injectParameters(
       Object[] parameterValues,
@@ -1112,14 +1169,16 @@ public class Parameters {
   }
 
   /**
-   * Resolves the resolver-owned positions of an already built argument array again, for a retry
-   * that reuses its row. {@link IParameterResolver#resolveParameter} is promised once per
-   * invocation, and a retry is an invocation of its own; the values TestNG itself injected, and the
-   * ones the data provider supplied, are kept as they are.
+   * Asks the resolvers again for the positions that they own, for a retry that uses the same row.
+   * {@link IParameterResolver#resolveParameter} runs once for each invocation, and a retry is a new
+   * invocation. The injected values and the values of the data provider do not change.
    *
-   * @param parameterValues the arguments the previous attempt ran with, one per parameter
-   * @return the same array when nothing is resolver-owned, otherwise a copy with those positions
-   *     resolved afresh
+   * @param parameterValues the arguments of the attempt before, one for each parameter.
+   * @param testMethod the test method.
+   * @param context the test context.
+   * @param parameterResolvers the resolvers of the suite of the method.
+   * @return the same array when no resolver owns a parameter. Otherwise, a copy with new values at
+   *     the positions that the resolvers own.
    */
   public static Object[] resolveAgain(
       Object[] parameterValues,
@@ -1133,9 +1192,8 @@ public class Parameters {
     if (resolved.isEmpty()) {
       return parameterValues;
     }
-    // Built as a list, the way native injection builds its own array: a row's elements are typed
-    // non-null
-    // while a provider, and a resolver, routinely supply null ones.
+    // Use a list, as native injection does. The type of a row says that its elements are not null,
+    // but a data provider or a resolver can give null.
     List<Object> refreshed = new ArrayList<>(Arrays.asList(parameterValues));
     for (int i = 0; i < parameters.length; i++) {
       if (resolved.owns(parameters[i])) {
@@ -1146,9 +1204,9 @@ public class Parameters {
   }
 
   /**
-   * The parameters a resolver owns on a {@code @Test} method. Configuration methods and
-   * constructors are deliberately left out of this first implementation, and a method TestNG could
-   * not reflect on has nothing to resolve.
+   * Returns the parameters that a resolver owns on a {@code @Test} method. A resolver owns no
+   * parameter of a configuration method, a {@code @Factory} method or a constructor. It owns none
+   * either without a test context, or when TestNG cannot read the method.
    */
   private static ResolvedParameters resolvedParameters(
       ITestNGMethod testMethod,
@@ -1163,7 +1221,15 @@ public class Parameters {
         ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
   }
 
-  /** A parameter passing helper class. */
+  /**
+   * The values that TestNG uses to build the arguments of one method:
+   *
+   * <ul>
+   *   <li>The testng.xml parameters.
+   *   <li>The arguments of the test method, for a configuration method.
+   *   <li>The test method, the test context and the test result.
+   * </ul>
+   */
   public static class MethodParameters {
     private final Map<String, String> xmlParameters;
     private final @Nullable Method currentTestMethod;
@@ -1171,10 +1237,26 @@ public class Parameters {
     private final Object @Nullable [] parameterValues;
     private final @Nullable ITestResult testResult;
 
+    /**
+     * Creates the object with testng.xml parameters only.
+     *
+     * @param params the parameters of the {@code <suite>} and the {@code <test>}.
+     * @param methodParams the parameters for the method. A name here wins over the same name in
+     *     {@code params}.
+     */
     public MethodParameters(Map<String, String> params, Map<String, String> methodParams) {
       this(params, methodParams, null, null, null, null);
     }
 
+    /**
+     * Creates the object for a test method. It reads the parameters for the method from the current
+     * {@code <test>} of {@code context}.
+     *
+     * @param params the parameters of the {@code <suite>} and the {@code <test>}.
+     * @param testNGMethod the test method.
+     * @param context the test context.
+     * @return the new object.
+     */
     public static MethodParameters newInstance(
         Map<String, String> params, ITestNGMethod testNGMethod, ITestContext context) {
       Map<String, String> methodParams =
@@ -1184,12 +1266,15 @@ public class Parameters {
     }
 
     /**
-     * @param params parameters found in the suite and test tags
-     * @param methodParams parameters found in the include tag
-     * @param pv parameter values to be used.
-     * @param m the {@link Method} object.
-     * @param ctx The {@link ITestContext} object representing the current test
-     * @param tr - The {@link ITestResult} object.
+     * Merges {@code params} and {@code methodParams} into one map, and keeps the other values.
+     *
+     * @param params the parameters of the {@code <suite>} and the {@code <test>}.
+     * @param methodParams the parameters for the method, from its {@code <class>} and {@code
+     *     <include>} tags. A name here wins over the same name in {@code params}.
+     * @param pv the arguments of the test method, or {@code null}.
+     * @param m the test method, or {@code null}.
+     * @param ctx the test context, or {@code null}.
+     * @param tr the result of the test method, or {@code null}.
      */
     public MethodParameters(
         Map<String, String> params,
