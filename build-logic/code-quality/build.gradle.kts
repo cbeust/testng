@@ -5,11 +5,11 @@ plugins {
 dependencies {
     api(projects.buildParameters)
     api(projects.basics)
-    api("org.sonarqube:org.sonarqube.gradle.plugin:7.4.0.8496")
+    api("org.sonarqube:org.sonarqube.gradle.plugin:7.6.0.18749")
     // Pinned: 4.0.1 fails on JDK 25. See the ignore entry in .github/dependabot.yml and
     // https://github.com/testng-team/testng/issues/3292
     api("com.github.autostyle:autostyle-plugin-gradle:4.0")
-    api("net.ltgt.gradle:gradle-errorprone-plugin:5.1.0")
+    api("net.ltgt.gradle:gradle-errorprone-plugin:5.2.0")
     api("io.github.andygoossens:gradle-modernizer-plugin:2.0.0")
     api("me.champeau.gradle:japicmp-gradle-plugin:0.4.6")
     constraints {

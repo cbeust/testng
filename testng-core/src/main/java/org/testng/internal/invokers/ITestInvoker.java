@@ -2,9 +2,9 @@ package org.testng.internal.invokers;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.testng.IInvokedMethod;
@@ -31,7 +31,31 @@ public interface ITestInvoker {
      */
     long ignoredFailureMark = IConfigInvoker.NO_IGNORED_FAILURES;
 
-    final Map<String, AtomicInteger> counter = new HashMap<>();
+    /**
+     * The failures of each row of a data-driven method. The workers of a parallel data provider
+     * share it with the context of the whole method, so it is thread safe.
+     */
+    final Map<Object, AtomicInteger> counter;
+
+    public FailureContext() {
+      this(new ConcurrentHashMap<>());
+    }
+
+    /** A context that counts the failures of each row in {@code counter}. */
+    FailureContext(Map<Object, AtomicInteger> counter) {
+      this.counter = counter;
+    }
+
+    /**
+     * A context that counts its failures in this one, those of each row too, and starts with no
+     * instance to retry. In {@link IMethodRunner#runInSequence}, the rows that follow a retry run
+     * with it: a row is retried only when its own failure asks for it.
+     */
+    FailureContext withoutInstances() {
+      FailureContext shared = new FailureContext(counter);
+      shared.count = count;
+      return shared;
+    }
   }
 
   List<ITestResult> invokeTestMethods(
@@ -77,6 +101,9 @@ public interface ITestInvoker {
    * <p>The values are assigned before the listeners are told, so that a listener reading {@link
    * ITestResult#getParameters()} from {@code onTestStart} already sees what the result will be
    * reported with.
+   *
+   * <p>A listener that throws a {@code SkipException} from {@code onTestStart} leaves the result
+   * skipped, with the throwable it already has.
    *
    * @param parameterValues the values the invocation would have run with, empty when nothing was
    *     ever resolved for it

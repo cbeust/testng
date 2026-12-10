@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.testng.IFactoryInstance;
@@ -27,17 +28,17 @@ import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlScript;
 
 /**
- * This class is the default method selector used by TestNG to determine which methods need to be
- * included and excluded based on the specification given in testng.xml.
+ * The default method selector. It decides which methods run, from the groups, the {@code <include>}
+ * and {@code <exclude>} tags, and the script of a {@code <test>}.
  */
-// TODO: Need to investigate as to why is m_includedGroups/m_excludedGroups being created as a map
-// even though
-// We are only working with the values and the keys are completely ignored.
+// TODO: The maps of included and excluded groups hold each group name as both key and value. A set
+// would do.
 public class XmlMethodSelector implements IMethodSelector {
 
   private static final String QUOTED_DOLLAR = Matcher.quoteReplacement("\\$");
 
-  // List of methods included implicitly
+  // The <include> tags, by the class name and the include name. init() adds the methods that the
+  // included groups depend on.
   private final ListMultiMap<String, XmlInclude> m_includedMethods = Maps.newListMultiMap();
   private final Map<String, String> m_logged = new HashMap<>();
 
@@ -49,7 +50,7 @@ public class XmlMethodSelector implements IMethodSelector {
   private boolean m_isInitialized = false;
   private List<ITestNGMethod> m_testMethods = Collections.emptyList();
 
-  // Group inclusions override
+  // Whether the group rules also apply to a test method that an <include> tag names.
   private boolean m_overrideIncludedMethods = false;
 
   @Override
@@ -65,21 +66,29 @@ public class XmlMethodSelector implements IMethodSelector {
         scriptSelector != null
             ? scriptSelector.includeMethodFromExpression(tm)
             : includeMethodFromIncludeExclude(tm, isTestMethod);
-    // Applied whichever path selected the method: which factory instance a method is bound to is
-    // orthogonal to how it was picked, and FailedReporter carries the source suite's script
-    // selector into the regenerated one -- so gating this inside the include/exclude path alone
-    // would silently drop the filter from exactly the suites the attribute exists for.
+    // Apply the factory-instances filter after both kinds of selection. The factory instance of a
+    // method is unrelated to how the selector picked it. FailedReporter copies the script of the
+    // source suite into the suite that it writes. A filter on the include and exclude path alone
+    // would not apply to that suite, and that suite is the main user of the attribute.
     return included && matchesFactoryInstances(tm, includedMethodsFor(tm));
   }
 
-  /** @return - The &lt;include&gt; tags that name this method, empty when none do. */
+  /**
+   * Returns the &lt;include&gt; tags that name this method. The key is the name of the test class
+   * and the method, or the canonical name when the method has no test class. Only a tag whose name
+   * is the exact method name matches. A regexp name does not.
+   *
+   * @return the tags, empty when none match.
+   */
   private List<XmlInclude> includedMethodsFor(ITestNGMethod tm) {
-    String key =
-        tm.getTestClass() != null
-            ? makeMethodName(
-                tm.getTestClass().getRealClass().getName(), tm.getConstructorOrMethod().getName())
-            : MethodHelper.calculateMethodCanonicalName(tm);
-    return m_includedMethods.get(key);
+    return m_includedMethods.get(includedMethodKey(tm));
+  }
+
+  private static String includedMethodKey(ITestNGMethod tm) {
+    return tm.getTestClass() != null
+        ? makeMethodName(
+            tm.getTestClass().getRealClass().getName(), tm.getConstructorOrMethod().getName())
+        : MethodHelper.calculateMethodCanonicalName(tm);
   }
 
   private boolean includeMethodFromIncludeExclude(ITestNGMethod tm, boolean isTestMethod) {
@@ -89,24 +98,23 @@ public class XmlMethodSelector implements IMethodSelector {
     Map<String, String> excludedGroups = m_excludedGroups;
     List<XmlInclude> includeList = includedMethodsFor(tm);
 
-    // No groups were specified:
+    // No groups and no methods are named. Include each method.
     if (includedGroups.isEmpty()
         && excludedGroups.isEmpty()
         && !hasIncludedMethods()
         && !hasExcludedMethods()) {
-      // If we don't include or exclude any methods, method is in
       result = true;
     } else if (includedGroups.isEmpty() && excludedGroups.isEmpty() && !isTestMethod) {
-      // If it's a configuration method and no groups were requested, we want it in
+      // No groups are named, and this is a configuration method. Include it.
       result = true;
     } else if (!includeList.isEmpty() && !m_overrideIncludedMethods) {
-      // Is this method included implicitly and are we not overriding inclusions by group
-      // exclusions?
+      // An <include> tag names this method, and the group rules do not apply to such methods.
       result = true;
-    } else { // Include or Exclude groups were specified:
-      // Only add this method if it belongs to an included group and not
-      // to an excluded group
-      boolean noGroupsSpecified = false; /* Explicitly disable logic to consider size for groups */
+    } else {
+      // Filter by the groups, then by the method names. A method must be in an included group and
+      // in no excluded group. Here noGroupsSpecified is false, so that an empty list of included
+      // groups includes each group.
+      boolean noGroupsSpecified = false;
       String[] groups =
           Stream.of(
                   Optional.ofNullable(tm.getBeforeGroups()).orElse(new String[] {}),
@@ -118,7 +126,7 @@ public class XmlMethodSelector implements IMethodSelector {
       boolean isIncludedInGroups = isIncluded(m_includedGroups.values(), noGroupsSpecified, groups);
       boolean isExcludedInGroups = isExcluded(m_excludedGroups.values(), groups);
 
-      // Calculate the run methods by groups first
+      // Apply the groups first.
       if (isIncludedInGroups && !isExcludedInGroups) {
         result = true;
       } else if (isExcludedInGroups) {
@@ -126,19 +134,17 @@ public class XmlMethodSelector implements IMethodSelector {
       }
 
       if (isTestMethod) {
-        // Now filter by method name
+        // Then filter a test method by its name.
         Class<?> methodClass = method.getDeclaringClass();
         String fullMethodName = makeMethodName(methodClass.getName(), method.getName());
 
-        // Check if groups was involved or not. If groups was not involved then we should not be
-        // involving the size of the list for evaluation of "isIncluded"
+        // When no groups are named, an empty list of included methods includes no method.
+        // Otherwise it includes each method.
         noGroupsSpecified = m_includedGroups.isEmpty() && m_excludedGroups.isEmpty();
 
-        // Iterate through all the classes so we can gather all the included and
-        // excluded methods
+        // Check the <include> and <exclude> tags of each class.
         for (XmlClass xmlClass : m_classes) {
-          // Only consider included/excluded methods that belong to the same class
-          // we are looking at
+          // Skip a class that is not the class of the method, a superclass or a subclass of it.
           Class<?> cls = xmlClass.getSupportClass();
           if (!assignable(methodClass, cls)) {
             continue;
@@ -152,8 +158,7 @@ public class XmlMethodSelector implements IMethodSelector {
               createQualifiedMethodNames(xmlClass, xmlClass.getExcludedMethods());
           boolean isExcludedInMethods = isExcluded(excludedMethods, fullMethodName);
           if (result) {
-            // If we're about to include this method by group, make sure
-            // it's included by method and not excluded by method
+            // The groups include the method. It must also pass the <include> and <exclude> tags.
             if (!xmlClass.getIncludedMethods().isEmpty()) {
               result = isIncludedInMethods;
             }
@@ -161,8 +166,7 @@ public class XmlMethodSelector implements IMethodSelector {
               result = result && !isExcludedInMethods;
             }
           }
-          // otherwise it's already excluded and nothing will bring it back,
-          // since exclusions preempt inclusions
+          // A method that is not included yet stays out. The method names cannot add it back.
         }
       }
     }
@@ -176,18 +180,17 @@ public class XmlMethodSelector implements IMethodSelector {
   }
 
   /**
-   * Applies the <code>factory-instances</code> attribute of the matching &lt;include&gt; tags: when
-   * it names some of the instances a <code>&#64;Factory</code> produced, only the methods bound to
-   * those instances run.
+   * Applies the <code>factory-instances</code> attribute of the &lt;include&gt; tags that name the
+   * method. When the attribute names some of the instances that a <code>&#64;Factory</code>
+   * created, only the methods of those instances run.
    *
-   * <p>Not applicable, hence no filtering, when the attribute is absent or when the method was not
-   * produced by a factory -- mirroring <code>invocation-numbers</code>, which is ignored for a
-   * method that has no data provider. Reading the instance's index never instantiates it, so a lazy
-   * factory is unaffected.
+   * <p>The filter does not apply when no tag has the attribute, or when no factory created the
+   * instance of the method. Reading the index of the instance does not create the instance. So a
+   * lazy factory is not affected.
    */
   private static boolean matchesFactoryInstances(ITestNGMethod tm, List<XmlInclude> includeList) {
-    // Ordered so the common case costs nothing: a method no factory produced cannot be filtered by
-    // this axis, and that is almost every method of almost every suite.
+    // Check the cheap case first. Most methods do not come from a factory, and then there is
+    // nothing to filter.
     Optional<IFactoryInstance> instance = tm.getFactoryInstance();
     if (instance.isEmpty() || includeList.isEmpty()) {
       return true;
@@ -259,16 +262,35 @@ public class XmlMethodSelector implements IMethodSelector {
   }
 
   /**
-   * Reads an {@code <include>} or group name from testng.xml as a regexp: a {@code $} in it is a
-   * literal, not the end-of-input anchor it would be to {@link Pattern}.
+   * Turns an {@code <include>} name or a group name from testng.xml into a regexp. A {@code $} in
+   * the name is a plain character, not the end-of-input anchor of {@link Pattern}. A name that
+   * holds an escaped {@code \$} anywhere is returned unchanged.
    *
    * @param xmlName - the name as the XML spells it.
+   * @return the regexp.
    */
   public static String asRegexp(String xmlName) {
     if (xmlName.contains("\\$")) {
       return xmlName;
     }
     return xmlName.replaceAll("\\Q$\\E", QUOTED_DOLLAR);
+  }
+
+  /**
+   * Tells if the name of an {@code <include>} tag selects a method with the name {@code
+   * methodName}. The name is a regular expression, as {@link #asRegexp(String)} reads it, and it
+   * must match the whole method name. A name that is not a valid regular expression selects no
+   * method.
+   *
+   * @param name the name of the {@code <include>} tag.
+   * @param methodName the name of the method.
+   */
+  public static boolean selects(String name, String methodName) {
+    try {
+      return Pattern.compile(asRegexp(name)).matcher(methodName).matches();
+    } catch (PatternSyntaxException e) {
+      return false;
+    }
   }
 
   private static String makeMethodName(String className, String methodName) {
@@ -292,6 +314,13 @@ public class XmlMethodSelector implements IMethodSelector {
             + c.getName());
   }
 
+  /**
+   * Sets the {@code <class>} tags of the {@code <test>}. It records each {@code <include>} tag
+   * under the class name and the include name. It logs a warning when an include name matches no
+   * public method of the class.
+   *
+   * @param classes the {@code <class>} tags.
+   */
   public void setXmlClasses(List<XmlClass> classes) {
     m_classes = classes;
     for (XmlClass c : classes) {
@@ -303,22 +332,42 @@ public class XmlMethodSelector implements IMethodSelector {
     }
   }
 
-  /** @return Returns the excludedGroups. */
+  /**
+   * Returns the excluded groups. Each key equals its value, and both are a group name. A name can
+   * be a regexp.
+   *
+   * @return the map itself, not a copy.
+   */
   public Map<String, String> getExcludedGroups() {
     return m_excludedGroups;
   }
 
-  /** @return Returns the includedGroups. */
+  /**
+   * Returns the included groups. Each key equals its value, and both are a group name. A name can
+   * be a regexp. The first call to {@link #includeMethod} adds the groups that the included methods
+   * depend on.
+   *
+   * @return the map itself, not a copy.
+   */
   public Map<String, String> getIncludedGroups() {
     return m_includedGroups;
   }
 
-  /** @param excludedGroups The excludedGroups to set. */
+  /**
+   * Sets the excluded groups. The selector keeps the map and does not copy it.
+   *
+   * @param excludedGroups maps each group name to itself.
+   */
   public void setExcludedGroups(Map<String, String> excludedGroups) {
     m_excludedGroups = excludedGroups;
   }
 
-  /** @param includedGroups The includedGroups to set. */
+  /**
+   * Sets the included groups. The selector keeps the map, and adds to it on the first call to
+   * {@link #includeMethod}.
+   *
+   * @param includedGroups maps each group name to itself.
+   */
   public void setIncludedGroups(Map<String, String> includedGroups) {
     m_includedGroups = includedGroups;
   }
@@ -336,8 +385,10 @@ public class XmlMethodSelector implements IMethodSelector {
   }
 
   /**
-   * @param groups Array of groups on the method
-   * @param list Map of regexps of groups to be run
+   * Tells whether one of the names matches one of the regexps.
+   *
+   * @param list the regexps, as testng.xml spells them.
+   * @param groups the names to check. They are group names or qualified method names.
    */
   private static boolean isMemberOf(Collection<String> list, String... groups) {
     for (String group : groups) {
@@ -356,20 +407,37 @@ public class XmlMethodSelector implements IMethodSelector {
     Utils.log("XmlMethodSelector", 4, s);
   }
 
+  /**
+   * Sets the script that selects the methods. A script replaces the groups and the {@code
+   * <include>} and {@code <exclude>} tags.
+   *
+   * @param script the script, or {@code null} to use the groups and the tags.
+   */
   public void setScript(@Nullable XmlScript script) {
     scriptSelector = script == null ? null : ScriptSelectorFactory.getScriptSelector(script);
   }
 
   @Override
   public void setTestMethods(List<ITestNGMethod> testMethods) {
-    // Known methods for this <test>, already bound. Not the selected subset.
+    // All the test methods of this <test>, bound to their classes. Not only the selected ones.
     m_testMethods = testMethods;
   }
 
+  /**
+   * Tells whether the group rules also apply to a test method that an {@code <include>} tag names.
+   *
+   * @return {@code true} when they apply. Then an {@code <include>} tag alone does not include a
+   *     method.
+   */
   public boolean getOverrideIncludedMethods() {
     return m_overrideIncludedMethods;
   }
 
+  /**
+   * Sets whether the group rules also apply to a test method that an {@code <include>} tag names.
+   *
+   * @param overrideIncludedMethods {@code true} to apply them.
+   */
   public void setOverrideIncludedMethods(boolean overrideIncludedMethods) {
     m_overrideIncludedMethods = overrideIncludedMethods;
   }
@@ -379,6 +447,8 @@ public class XmlMethodSelector implements IMethodSelector {
     Set<String> groupClosure = new HashSet<>();
     Set<ITestNGMethod> methodClosure = new HashSet<>();
 
+    // includeMethod() marks the selector as initialized before it calls init(). So these calls do
+    // not run init() again, and they use the groups as the <test> names them.
     List<ITestNGMethod> includedMethods = new ArrayList<>();
     for (ITestNGMethod m : m_testMethods) {
       if (includeMethod(context, m, true)) {
@@ -388,25 +458,23 @@ public class XmlMethodSelector implements IMethodSelector {
     MethodGroupsHelper.findGroupTransitiveClosure(
         includedMethods, m_testMethods, groups, groupClosure, methodClosure);
 
-    // If we are asked to include or exclude specific groups, calculate
-    // the transitive closure of all the included groups.  If no include groups
-    // were specified, don't do anything.
-    // Any group that is part of the transitive closure but not part of
-    // m_includedGroups is being added implicitly by TestNG so that if someone
-    // includes a group z that depends on a, b and c, they don't need to
-    // include a, b and c explicitly.
+    // When the <test> names included groups, add the closure to them. The closure holds the
+    // groups and the methods that the included methods depend on, direct or not. So a user who
+    // includes group z, which depends on groups a, b and c, does not need to include a, b and c.
+    // A dependsOnMethods value that is a regexp adds no method here (GITHUB-3679).
     if (!m_includedGroups.isEmpty()) {
-      // Make the transitive closure our new included groups
+      // Add the groups of the closure to the included groups.
       for (String g : groupClosure) {
         log("Including group " + (m_includedGroups.containsKey(g) ? ": " : "(implicitly): ") + g);
         m_includedGroups.put(g, g);
       }
 
-      // Make the transitive closure our new included methods
+      // Add the methods of the closure to the included methods.
       for (ITestNGMethod m : methodClosure) {
-        String methodName = m.getQualifiedName();
+        String methodName = includedMethodKey(m);
         XmlInclude xi = new XmlInclude(methodName);
-        // TODO: set the XmlClass on this xi or we won't get inheritance of parameters
+        // TODO: Set the XmlClass on this XmlInclude. Without it, the method does not get the
+        // parameters of its class.
         m_includedMethods.put(methodName, xi);
         logInclusion("Including", "method ", methodName);
       }

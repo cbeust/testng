@@ -50,7 +50,8 @@ public class IssueTest extends SimpleBaseTest {
     return new Object[][] {
       {
         TestclassSample.DataDrivenTestHavingZeroSuccessPercentageAndNoInvocationCount.class,
-        new Expected().failures(2)
+        // With a success percentage of 0, no failure goes beyond it, as for the regular tests below
+        new Expected().failedWithinSuccessPercentage(2)
       },
       {
         TestclassSample.DataDrivenTestHavingValidSuccessPercentageAndInvocationCount.class,

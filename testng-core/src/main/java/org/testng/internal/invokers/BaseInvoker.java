@@ -102,18 +102,38 @@ class BaseInvoker {
 
   /**
    * An exception was thrown by the test, determine if this method should be marked as a failure or
-   * as failure_but_within_successPercentage
+   * as failure_but_within_successPercentage. The failure is within the success percentage while the
+   * failures, this one included, leave at least successPercentage percent of invocationCount to
+   * succeed.
+   *
+   * <p>{@code failureCount} is the number of failures of the method so far, this one included. For
+   * a data-driven method, it is the number of failures of the same row.
    */
   protected void handleException(
       Throwable throwable, ITestNGMethod testMethod, ITestResult testResult, int failureCount) {
+    handleException(
+        throwable, testMethod, testResult, failureCount, testMethod.getInvocationCount());
+  }
+
+  /**
+   * As {@link #handleException(Throwable, ITestNGMethod, ITestResult, int)}, with the
+   * invocationCount the failures are counted against. An invocation of a method with a
+   * threadPoolSize runs as a clone with an invocationCount of 1, and passes the invocationCount of
+   * the method.
+   */
+  protected void handleException(
+      Throwable throwable,
+      ITestNGMethod testMethod,
+      ITestResult testResult,
+      int failureCount,
+      int invocationCount) {
     if (throwable != null && testResult.getThrowable() == null) {
       testResult.setThrowable(throwable);
     }
     int successPercentage = testMethod.getSuccessPercentage();
-    int invocationCount = testMethod.getInvocationCount();
-    float numberOfTestsThatCanFail = ((100 - successPercentage) * invocationCount) / 100f;
+    long failuresAllowed = (100L - successPercentage) * invocationCount / 100;
 
-    if (failureCount < numberOfTestsThatCanFail) {
+    if (failureCount <= failuresAllowed) {
       testResult.setStatus(ITestResult.SUCCESS_PERCENTAGE_FAILURE);
     } else {
       testResult.setStatus(ITestResult.FAILURE);

@@ -9,6 +9,13 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.collections.Objects;
 
+/**
+ * Holds the test results of one kind, for example the passed tests of a {@code <test>}. More than
+ * one thread can use it at the same time.
+ *
+ * <p>{@link #getAllResults()} returns the set itself, not a copy. {@link
+ * #getResults(ITestNGMethod)} reads each result to find those of one method.
+ */
 public class ResultMap implements IResultMap {
 
   private final Set<ITestResult> results = ConcurrentHashMap.newKeySet();
