@@ -604,7 +604,6 @@ org.testng.internal.GroupsHelperTest#testCreateGroupsWithMetaGroups	PASS 2
 org.testng.internal.GroupsHelperTest#testCreateGroupsWithoutMetaGroups	PASS 1
 org.testng.internal.KeyAwareAutoCloseableLockTest#ensureLockIsReEntrant	PASS 1
 org.testng.internal.MethodHelperTest#findDependedUponMethods	PASS 1
-org.testng.internal.MethodInstanceTest#sortByIndexSatisfiesContract	PASS 1
 org.testng.internal.MethodSortingTest#aMethodIsTiedWithItself	PASS 1
 org.testng.internal.MethodSortingTest#instancesOfTheSameMethodAreOrderedByTheirIdentity	PASS 1
 org.testng.internal.MethodSortingTest#theComparisonIsAntisymmetric	PASS 1

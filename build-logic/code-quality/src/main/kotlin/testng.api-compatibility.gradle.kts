@@ -184,6 +184,11 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         "org.testng.internal.objects.pojo.DetailedAttributes#setXmlTest(org.testng.xml.XmlTest)",
     )
 
+    fieldExcludes.addAll(
+        // #3689 (GITHUB-3676): MethodInstance.SORT_BY_INDEX is removed, recorded in CHANGELOG.md.
+        "org.testng.internal.MethodInstance#SORT_BY_INDEX",
+    )
+
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.
     val skipped = skip

@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.testng.IFactoryInstance;
@@ -269,6 +270,23 @@ public class XmlMethodSelector implements IMethodSelector {
       return xmlName;
     }
     return xmlName.replaceAll("\\Q$\\E", QUOTED_DOLLAR);
+  }
+
+  /**
+   * Tells if the name of an {@code <include>} tag selects a method with the name {@code
+   * methodName}. The name is a regular expression, as {@link #asRegexp(String)} reads it, and it
+   * must match the whole method name. A name that is not a valid regular expression selects no
+   * method.
+   *
+   * @param name the name of the {@code <include>} tag.
+   * @param methodName the name of the method.
+   */
+  public static boolean selects(String name, String methodName) {
+    try {
+      return Pattern.compile(asRegexp(name)).matcher(methodName).matches();
+    } catch (PatternSyntaxException e) {
+      return false;
+    }
   }
 
   private static String makeMethodName(String className, String methodName) {
