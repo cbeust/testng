@@ -44,6 +44,12 @@ public class TestMethodWithDataProviderMethodWorker
   private final List<ITestResult> m_testResults = new ArrayList<>();
   private int m_failureCount;
 
+  /**
+   * The failures of each row of the method. Every pass of the method and every worker of a pass
+   * count in it, as the sequential rows do.
+   */
+  private final Map<Object, AtomicInteger> m_failuresOfEachRow;
+
   public TestMethodWithDataProviderMethodWorker(
       ITestInvoker testInvoker,
       ITestNGMethod testMethod,
@@ -59,7 +65,8 @@ public class TestMethodWithDataProviderMethodWorker
       ITestContext testContext,
       boolean skipFailedInvocationCounts,
       AtomicInteger invocationCount,
-      int failureCount) {
+      int failureCount,
+      Map<Object, AtomicInteger> failuresOfEachRow) {
     this.m_testInvoker = testInvoker;
     m_testMethod = testMethod;
     m_parameterIndex = parameterIndex;
@@ -75,6 +82,7 @@ public class TestMethodWithDataProviderMethodWorker
     m_testContext = testContext;
     m_invocationCount = invocationCount;
     m_failureCount = failureCount;
+    m_failuresOfEachRow = failuresOfEachRow;
   }
 
   @Override
@@ -93,7 +101,8 @@ public class TestMethodWithDataProviderMethodWorker
     }
     XmlSuite suite = m_testContext.getSuite().getXmlSuite();
 
-    final ITestInvoker.FailureContext failure = new ITestInvoker.FailureContext();
+    final ITestInvoker.FailureContext failure =
+        new ITestInvoker.FailureContext(m_failuresOfEachRow);
     failure.count.set(m_failureCount);
     try {
       tmpResults.add(

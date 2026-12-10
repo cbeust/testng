@@ -156,7 +156,8 @@ public class MethodRunner implements IMethodRunner {
               context,
               skipFailedInvocationCounts,
               invocationCount,
-              failure.count.get()));
+              failure.count.get(),
+              failure.counter));
       // testng387: increment the param index in the bag.
       parametersIndex += 1;
     }
