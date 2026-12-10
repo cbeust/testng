@@ -378,6 +378,7 @@
       <class name="org.testng.dependent.issue2840.IssueTest"/>
       <class name="org.testng.dependent.issue3626.IssueTest"/>
       <class name="org.testng.dependent.issue3564.IssueTest"/>
+      <class name="org.testng.dependent.issue3679.IssueTest"/>
     </classes>
   </test>
 

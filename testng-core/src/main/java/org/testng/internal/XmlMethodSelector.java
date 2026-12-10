@@ -81,12 +81,14 @@ public class XmlMethodSelector implements IMethodSelector {
    * @return the tags, empty when none match.
    */
   private List<XmlInclude> includedMethodsFor(ITestNGMethod tm) {
-    String key =
-        tm.getTestClass() != null
-            ? makeMethodName(
-                tm.getTestClass().getRealClass().getName(), tm.getConstructorOrMethod().getName())
-            : MethodHelper.calculateMethodCanonicalName(tm);
-    return m_includedMethods.get(key);
+    return m_includedMethods.get(includedMethodKey(tm));
+  }
+
+  private static String includedMethodKey(ITestNGMethod tm) {
+    return tm.getTestClass() != null
+        ? makeMethodName(
+            tm.getTestClass().getRealClass().getName(), tm.getConstructorOrMethod().getName())
+        : MethodHelper.calculateMethodCanonicalName(tm);
   }
 
   private boolean includeMethodFromIncludeExclude(ITestNGMethod tm, boolean isTestMethod) {
@@ -469,7 +471,7 @@ public class XmlMethodSelector implements IMethodSelector {
 
       // Add the methods of the closure to the included methods.
       for (ITestNGMethod m : methodClosure) {
-        String methodName = m.getQualifiedName();
+        String methodName = includedMethodKey(m);
         XmlInclude xi = new XmlInclude(methodName);
         // TODO: Set the XmlClass on this XmlInclude. Without it, the method does not get the
         // parameters of its class.
