@@ -2,9 +2,12 @@ package test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import org.testng.TestNGException;
 import org.testng.annotations.Test;
 import org.testng.internal.Graph;
@@ -74,11 +77,65 @@ public class GraphTest {
     g.addPredecessor("c", "b");
 
     assertThat(new Tarjan<>(g, "a").getCycle()).containsExactlyInAnyOrder("b", "c");
-    assertThatThrownBy(g::topologicalSort)
-        .isInstanceOf(TestNGException.class)
-        .hasMessageContaining("b")
-        .hasMessageContaining("c")
-        .hasMessageNotContaining("a\n");
+    assertThat(cycleLinesOf(g)).containsExactlyInAnyOrder("b", "c");
+  }
+
+  @Test(description = "GITHUB-3703")
+  public void cycleMessageShouldNameANodeThatDependsOnItself() {
+    Graph<String> g = new Graph<>(COMPARATOR);
+    g.addNode("a");
+    g.addNode("b");
+    g.addPredecessor("a", "b");
+    g.addPredecessor("b", "b");
+
+    assertThat(new Tarjan<>(g, "a").getCycle()).containsExactly("b");
+    assertThat(cycleLinesOf(g)).containsExactly("b");
+  }
+
+  @Test(description = "GITHUB-3703")
+  public void acyclicGraphShouldHaveNoCycle() {
+    Graph<String> g = new Graph<>(COMPARATOR);
+    g.addNode("a");
+    g.addNode("b");
+    g.addNode("c");
+    g.addPredecessor("a", "b");
+    g.addPredecessor("b", "c");
+
+    assertThat(new Tarjan<>(g, "a").getCycle()).isEmpty();
+    g.topologicalSort();
+    assertThat(g.getStrictlySortedNodes()).containsExactly("c", "b", "a");
+  }
+
+  @Test(description = "GITHUB-3703")
+  public void cycleOfSeveralReachableCyclesShouldHoldOnlyItsOwnNodes() {
+    Graph<String> g = new Graph<>(COMPARATOR);
+    for (String node : new String[] {"a", "b", "c", "d", "e"}) {
+      g.addNode(node);
+    }
+    // a depends on two separate cycles, b <-> c and d <-> e.
+    g.addPredecessor("a", "b");
+    g.addPredecessor("a", "d");
+    g.addPredecessor("b", "c");
+    g.addPredecessor("c", "b");
+    g.addPredecessor("d", "e");
+    g.addPredecessor("e", "d");
+
+    List<String> cycle = new Tarjan<>(g, "a").getCycle();
+    assertThat(cycle).doesNotContain("a");
+    assertThat(Set.copyOf(cycle)).isIn(Set.of("b", "c"), Set.of("d", "e"));
+    assertThat(cycle).hasSize(2);
+    List<String> lines = cycleLinesOf(g);
+    assertThat(lines).hasSameSizeAs(cycle).doesNotContain("a");
+    assertThat(lines).containsExactlyInAnyOrderElementsOf(cycle);
+  }
+
+  private static List<String> cycleLinesOf(Graph<String> g) {
+    Throwable thrown = catchThrowable(g::topologicalSort);
+    assertThat(thrown).isInstanceOf(TestNGException.class);
+    // TestNGException puts a line break before the message.
+    List<String> lines = Arrays.asList(thrown.getMessage().strip().split("\n"));
+    assertThat(lines.get(0)).isEqualTo("The following methods have cyclic dependencies:");
+    return lines.subList(1, lines.size());
   }
 
   private Graph<String> createCyclicGraph() {
