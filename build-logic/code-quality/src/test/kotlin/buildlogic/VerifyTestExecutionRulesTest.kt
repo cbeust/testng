@@ -1,6 +1,8 @@
 package buildlogic
 
 import buildlogic.VerifyTestExecution.Outcome
+import buildlogic.TestCaseResult
+import buildlogic.parseTestCases
 import org.testng.annotations.Test
 
 /**
@@ -269,6 +271,22 @@ class VerifyTestExecutionRulesTest {
     // that never existed, so the rule above could not report its loss. That is the one rule the
     // class doc calls "the one that survives a package migration", switched off by a bad merge or
     // by an editor that turned a tab into spaces.
+
+    @Test(description = "self-closing results are parsed separately from following skipped results")
+    fun selfClosingTestResultsKeepTheirOwnStatus() {
+        val parsed = parseTestCases(
+            """<testsuite>
+                |<testcase name="passes" classname="test.A" time="0.1"/>
+                |<testcase name="skips" classname="test.A" time="0.0"><skipped/></testcase>
+                |</testsuite>""".trimMargin()
+        )
+        assert(
+            parsed == listOf(
+                TestCaseResult("passes", "test.A", "PASS"),
+                TestCaseResult("skips", "test.A", "SKIP"),
+            )
+        ) { "parsed the wrong test results: $parsed" }
+    }
 
     private fun refused(vararg lines: String): String {
         try {

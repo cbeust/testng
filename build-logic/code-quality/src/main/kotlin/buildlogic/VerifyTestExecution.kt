@@ -174,19 +174,13 @@ abstract class VerifyTestExecution : DefaultTask() {
         val classes = sortedSetOf<String>()
         val runs = mutableMapOf<String, MutableList<String>>()
         files.forEach { file ->
-            TEST_CASE.findAll(file.readText()).forEach { m ->
-                // "m[3](arg)" is invocation 3 of method m. The index and the data-provider
+            parseTestCases(file.readText()).forEach { testCase ->
+                // "method[3](arg)" is invocation 3 of the method. The index and data-provider
                 // arguments vary with ordering, so they are folded away -- but the number of
                 // invocations is kept, because losing one is a regression worth catching.
-                val method = m.groupValues[1].substringBefore('[')
-                val cls = m.groupValues[2]
-                val body = m.groupValues[4]
-                classes += cls
-                runs.getOrPut("$cls#$method") { mutableListOf() } += when {
-                    body.contains("<failure") || body.contains("<error") -> "FAIL"
-                    body.contains("<skipped") -> "SKIP"
-                    else -> "PASS"
-                }
+                classes += testCase.className
+                runs.getOrPut("${testCase.className}#${testCase.methodName}") { mutableListOf() } +=
+                    testCase.status
             }
         }
         // Gradle starts one test fork per two CPUs, and each fork runs the whole suite. So every
@@ -253,13 +247,34 @@ abstract class VerifyTestExecution : DefaultTask() {
     private companion object {
         val CLASS_ENTRY = Regex("""<class\s+name="([^"]+)"""")
         val SUITE_FILE = Regex("""<suite-file\s+path="([^"]+)"""")
-        // Captures the body too, so a <skipped/> or <failure> inside can be seen.
-        val TEST_CASE = Regex(
-            """<testcase\s+name="([^"]*)"\s+classname="([^"]*)"[^>]*(/>|>(.*?)</testcase>)""",
-            RegexOption.DOT_MATCHES_ALL,
-        )
     }
 }
+
+internal data class TestCaseResult(
+    val methodName: String,
+    val className: String,
+    val status: String,
+)
+
+internal fun parseTestCases(xml: String): List<TestCaseResult> =
+    TEST_CASE.findAll(xml).map { match ->
+        val body = match.groupValues[3]
+        TestCaseResult(
+            methodName = match.groupValues[1].substringBefore('['),
+            className = match.groupValues[2],
+            status = when {
+                body.contains("<failure") || body.contains("<error") -> "FAIL"
+                body.contains("<skipped") -> "SKIP"
+                else -> "PASS"
+            },
+        )
+    }.toList()
+
+// Captures the body too, so a <skipped/> or <failure> inside can be seen.
+private val TEST_CASE = Regex(
+    """<testcase\s+name="([^"]*)"\s+classname="([^"]*)"[^>]*?(?:/>|>(.*?)</testcase>)""",
+    RegexOption.DOT_MATCHES_ALL,
+)
 
 /**
  * Everything the rules read, with no Gradle types in it.
