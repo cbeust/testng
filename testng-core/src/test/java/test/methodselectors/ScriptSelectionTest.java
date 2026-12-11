@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import javax.script.ScriptEngine;
 import javax.script.ScriptEngineFactory;
@@ -223,11 +225,17 @@ public class ScriptSelectionTest {
   }
 
   @Test
-  public void disabledSelectionDoesNotInitializeAnEngine() throws IOException {
+  public void disabledSelectionDoesNotInitializeAnEngine() throws Exception {
     String previous = System.getProperty(PROPERTY);
+    Field field = ScriptSelectorFactory.class.getDeclaredField("ENGINE_FACTORIES");
+    field.setAccessible(true);
+    @SuppressWarnings("unchecked")
+    Map<String, ScriptEngineFactory> factories = (Map<String, ScriptEngineFactory>) field.get(null);
+    String language = "testng-counting-engine";
     Thread thread = Thread.currentThread();
     ClassLoader original = thread.getContextClassLoader();
     Path service = Files.createTempFile("testng-script-engine", ".service");
+    ScriptEngineFactory previousFactory = factories.remove(language);
     try {
       Files.write(
           service,
@@ -247,7 +255,7 @@ public class ScriptSelectionTest {
       setProperty("false");
       CountingEngineFactory.engines = 0;
       XmlScript script = script();
-      script.setLanguage("testng-counting-engine");
+      script.setLanguage(language);
       org.testng.internal.XmlMethodSelector selector = new org.testng.internal.XmlMethodSelector();
       assertThatThrownBy(() -> selector.setScript(script)).isInstanceOf(TestNGException.class);
       assertThatThrownBy(() -> selector.setScript(script, false))
@@ -264,10 +272,16 @@ public class ScriptSelectionTest {
       selector.setScript(script, true);
       assertThat(CountingEngineFactory.engines).isEqualTo(1);
     } finally {
+      if (previousFactory == null) {
+        factories.remove(language);
+      } else {
+        factories.put(language, previousFactory);
+      }
       thread.setContextClassLoader(original);
       setProperty(previous);
       Files.deleteIfExists(service);
     }
+    assertThat(factories.get(language)).isSameAs(previousFactory);
   }
 
   public static class CountingEngineFactory implements ScriptEngineFactory {

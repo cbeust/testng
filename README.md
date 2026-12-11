@@ -28,7 +28,7 @@ Add a compatible script engine, such as BeanShell, to the test runtime classpath
 or command-line run, enable the feature in the JVM that runs TestNG:
 
 ```shell
-java -Dtestng.script.selection.enabled=true -cp "$TEST_CLASSPATH" org.testng.TestNG testng.xml
+java -Dtestng.script.selection.enabled=true -cp "$TEST_CLASSPATH" org.testng.cli.jcommander.JCommanderCliRunner testng.xml
 ```
 
 For Maven Surefire or Failsafe, pass the property to the test JVM in the plugin configuration:
