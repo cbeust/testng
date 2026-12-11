@@ -23,6 +23,7 @@ import org.testng.internal.Utils;
 import org.testng.internal.reporters.ParameterSnapshot;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ParameterValue;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.util.Strings;
 import org.testng.util.TimeUtils;
 
@@ -57,9 +58,9 @@ public class XMLSuiteResultWriter {
       writeAllToBuffer(xmlBuffer, suiteResult);
     } else {
       String parentDir =
-          config.getOutputDirectory()
-              + File.separatorChar
-              + suiteResult.getTestContext().getSuite().getName();
+          ReportPathResolver.directory(
+                  config.getOutputDirectory(), suiteResult.getTestContext().getSuite().getName())
+              .toString();
       File file = referenceSuiteResult(xmlBuffer, parentDir, suiteResult);
       XMLStringBuffer suiteXmlBuffer = new XMLStringBuffer();
       writeAllToBuffer(suiteXmlBuffer, suiteResult);
@@ -96,7 +97,8 @@ public class XMLSuiteResultWriter {
   private File referenceSuiteResult(
       XMLStringBuffer xmlBuffer, String parentDir, ISuiteResult suiteResult) {
     Properties attrs = new Properties();
-    String suiteResultName = suiteResult.getTestContext().getName() + ".xml";
+    String suiteResultName =
+        ReportPathResolver.component(suiteResult.getTestContext().getName()) + ".xml";
     attrs.setProperty(XMLReporterConfig.ATTR_URL, suiteResultName);
     xmlBuffer.addEmptyElement(XMLReporterConfig.TAG_TEST, attrs);
     return new File(parentDir + File.separatorChar + suiteResultName);

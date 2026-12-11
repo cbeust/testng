@@ -24,6 +24,7 @@ import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.Reporter;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 import org.testng.xml.XmlSuite;
 
@@ -59,7 +60,9 @@ public class SuiteHTMLReporter implements IReporter {
   @Override
   public void generateReport(
       List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
-    m_outputDirectory = generateOutputDirectoryName(outputDirectory + File.separator + "old");
+    m_outputDirectory =
+        generateOutputDirectoryName(
+            ReportPathResolver.directory(outputDirectory, "old").toString());
 
     try {
       HtmlHelper.generateStylesheet(outputDirectory);
@@ -172,7 +175,7 @@ public class SuiteHTMLReporter implements IReporter {
           .append(cls)
           .append("'>")
           .append("<td><a href='")
-          .append(name)
+          .append(ReportPathResolver.component(name))
           .append("/index.html'>")
           .append(name)
           .append("</a></td>\n");
@@ -187,7 +190,7 @@ public class SuiteHTMLReporter implements IReporter {
           .append(skippedTests)
           .append(CLOSE_TD)
           .append("<td><a href='")
-          .append(name)
+          .append(ReportPathResolver.component(name))
           .append("/")
           .append(TESTNG_XML)
           .append("'>Link")
@@ -693,7 +696,9 @@ public class SuiteHTMLReporter implements IReporter {
 
   private String getOutputDirectory(XmlSuite xmlSuite) {
     File fileResult =
-        new File(outputDirectory() + File.separatorChar + xmlSuite.getName()).getAbsoluteFile();
+        ReportPathResolver.directory(outputDirectory(), xmlSuite.getName())
+            .toAbsolutePath()
+            .toFile();
     if (!fileResult.exists()) {
       boolean ignored = fileResult.mkdirs();
       if (!fileResult.exists()) {
@@ -716,7 +721,7 @@ public class SuiteHTMLReporter implements IReporter {
     int passed = tc.getPassedTests().size();
     int failed = tc.getFailedTests().size();
     int skipped = tc.getSkippedTests().size();
-    String baseFile = tc.getName();
+    String baseFile = ReportPathResolver.component(tc.getName()) + ".html";
     tableOfContents
         .append("\n<table width='100%' class='test-")
         .append(cssClass)
@@ -736,7 +741,7 @@ public class SuiteHTMLReporter implements IReporter {
         .append("<td valign='top' align='right'>\n")
         .append("  <a href='")
         .append(baseFile)
-        .append(".html' target='mainFrame'>Results</a>\n")
+        .append("' target='mainFrame'>Results</a>\n")
         .append(CLOSE_TD)
         .append("</tr></table>\n")
         .append("</td></tr><p/>\n");
@@ -761,7 +766,9 @@ public class SuiteHTMLReporter implements IReporter {
         sb.append(suiteResult.toString());
       }
       Utils.writeFile(
-          getOutputDirectory(xmlSuite), testContext.getName() + ".properties", sb.toString());
+          getOutputDirectory(xmlSuite),
+          ReportPathResolver.component(testContext.getName()) + ".properties",
+          sb.toString());
     }
   }
 }

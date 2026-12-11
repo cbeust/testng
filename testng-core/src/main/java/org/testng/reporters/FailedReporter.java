@@ -31,6 +31,7 @@ import org.testng.internal.MethodHelper;
 import org.testng.internal.MethodSorting;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlSuite;
@@ -89,6 +90,7 @@ public class FailedReporter implements IReporter {
             Lists.merge(failedSuite.getListeners(), xmlSuite.getParentSuite().getListeners());
         failedSuite.setListeners(merged);
       }
+      ReportPathResolver.validateDirectory(suite.getOutputDirectory());
       Utils.writeUtf8File(outputDir, TESTNG_FAILED_XML, failedSuite.toXml());
       Utils.writeUtf8File(suite.getOutputDirectory(), TESTNG_FAILED_XML, failedSuite.toXml());
     }

@@ -17,6 +17,7 @@ import org.testng.Reporter;
 import org.testng.TestRunner;
 import org.testng.annotations.CustomAttribute;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 
 /** This class implements an HTML reporter for individual tests. */
@@ -38,6 +39,7 @@ public class TestHTMLReporter implements ITestListener {
   @Override
   public void onFinish(ITestContext context) {
     ITestContext testContext = Objects.requireNonNull(m_testContext, "onStart() has not run");
+    ReportPathResolver.validateDirectory(testContext.getOutputDirectory());
     generateLog(
         testContext,
         null /* host */,
@@ -54,7 +56,7 @@ public class TestHTMLReporter implements ITestListener {
   /////
 
   private static String getOutputFile(ITestContext context) {
-    return context.getName() + ".html";
+    return ReportPathResolver.component(context.getName()) + ".html";
   }
 
   public static void generateTable(

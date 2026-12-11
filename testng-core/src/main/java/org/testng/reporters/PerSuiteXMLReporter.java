@@ -11,6 +11,7 @@ import org.testng.ITestContext;
 import org.testng.ITestResult;
 import org.testng.Reporter;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
 /** The main entry for the XML generation operation */
@@ -31,8 +32,10 @@ public class PerSuiteXMLReporter extends AbstractXmlReporter {
       writeReporterOutput(rootBuffer, getOutput(s));
       writeSuite(rootBuffer, s);
       rootBuffer.pop();
-      String dir = getConfig().getOutputDirectory() + "/" + s.getName();
-      Utils.writeUtf8File(dir, fileName(), rootBuffer, null /* no prefix */);
+      String dir =
+          ReportPathResolver.directory(getConfig().getOutputDirectory(), s.getName()).toString();
+      Utils.writeUtf8File(
+          dir, ReportPathResolver.component(fileName()), rootBuffer, null /* no prefix */);
     }
   }
 

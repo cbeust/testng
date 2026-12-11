@@ -135,6 +135,7 @@
       <class name="org.testng.concurrency.ParallelSuiteTest"/>
       <class name="test.simple.IncludedExcludedTest" />
       <class name="test.reports.ReportTest" />
+      <class name="test.reports.ReportPathSecurityTest" />
       <class name="test.reports.XmlReporterTest"/>
       <class name="test.reports.XmlReporterParametersTest"/>
       <class name="test.reports.JqReportParametersTest"/>

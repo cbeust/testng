@@ -18,6 +18,7 @@ import org.testng.internal.invokers.InvokedMethod;
 import org.testng.internal.objects.ObjectFactoryImpl;
 import org.testng.internal.reporters.ParameterSnapshotRecorder;
 import org.testng.internal.reporters.ParameterSnapshots;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.reporters.JUnitXMLReporter;
 import org.testng.reporters.TestHTMLReporter;
@@ -684,7 +685,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
 
   @Override
   public String getOutputDirectory() {
-    return outputDir + File.separatorChar + getName();
+    return ReportPathResolver.path(String.valueOf(outputDir), getName()).toString();
   }
 
   @Override
