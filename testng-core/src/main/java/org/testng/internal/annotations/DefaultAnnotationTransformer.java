@@ -6,6 +6,10 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IAnnotationTransformer;
 import org.testng.annotations.ITestAnnotation;
 
+/**
+ * The annotation transformer that TestNG uses when the user sets none. It applies {@code @Ignore},
+ * as {@link IgnoreListener} does, and changes nothing else.
+ */
 public class DefaultAnnotationTransformer extends IgnoreListener implements IAnnotationTransformer {
 
   @Override

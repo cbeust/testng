@@ -461,7 +461,8 @@ public class XmlMethodSelector implements IMethodSelector {
     // When the <test> names included groups, add the closure to them. The closure holds the
     // groups and the methods that the included methods depend on, direct or not. So a user who
     // includes group z, which depends on groups a, b and c, does not need to include a, b and c.
-    // A dependsOnMethods value that is a regexp adds no method here (GITHUB-3679).
+    // A dependsOnMethods value adds each method that it matches, as it does in a run with no
+    // group filter.
     if (!m_includedGroups.isEmpty()) {
       // Add the groups of the closure to the included groups.
       for (String g : groupClosure) {

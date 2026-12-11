@@ -5,7 +5,10 @@ import java.util.List;
 import org.testng.IRetryDataProvider;
 import org.testng.annotations.IDataProviderAnnotation;
 
-/** An implementation of IDataProvider. */
+/**
+ * Holds the values of a {@code @DataProvider} annotation. An annotation transformer can change
+ * them.
+ */
 public class DataProviderAnnotation extends BaseAnnotation implements IDataProviderAnnotation {
 
   private String m_name = "";
