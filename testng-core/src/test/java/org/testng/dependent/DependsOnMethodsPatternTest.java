@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.testng.IAnnotationTransformer;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
+import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestNGMethod;
@@ -24,6 +25,7 @@ import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.ITestAnnotation;
 import org.testng.annotations.Test;
+import org.testng.dependent.samples.pattern.ConfigurationPatternSample;
 import org.testng.dependent.samples.pattern.DependsOnOtherClassSample;
 import org.testng.dependent.samples.pattern.InheritedPatternSample;
 import org.testng.dependent.samples.pattern.InheritedThroughTestClassSample;
@@ -47,7 +49,8 @@ import test.SimpleBaseTest;
  * method of another class. Any other value, or one that names no method that way, is a pattern for
  * the methods of the test class, such as {@code init.*} or {@code init.[12]}. A run filtered by
  * groups adds the methods that a value names through the same matcher (GITHUB-3679), so each value
- * is checked with and without a group filter.
+ * is checked with and without a group filter. The value of a configuration method goes through the
+ * same matcher, among the configuration methods of the same kind.
  */
 public class DependsOnMethodsPatternTest extends SimpleBaseTest {
 
@@ -205,12 +208,39 @@ public class DependsOnMethodsPatternTest extends SimpleBaseTest {
     }
   }
 
+  @Test
+  public void patternOfAConfigurationMethodNamesOnlyTheConfigurationMethodsThatItMatches() {
+    Run run = new Run(ConfigurationPatternSample.class);
+    assertThat(run.configurationDependenciesOf("setup"))
+        .containsExactlyInAnyOrder(
+            "ConfigurationPatternSample.init1", "ConfigurationPatternSample.init2");
+    assertThat(run.configurationDependenciesOf("baseSetup"))
+        .containsExactly("ConfigurationPatternSample.init1");
+    assertThat(run.configurationDependenciesOf("teardown"))
+        .containsExactlyInAnyOrder(
+            "ConfigurationPatternSample.done1", "ConfigurationPatternSample.done2");
+    assertThat(run.configurationsStarted)
+        .containsSubsequence("ConfigurationPatternSample.init1", "ConfigurationPatternSample.setup")
+        .containsSubsequence("ConfigurationPatternSample.init2", "ConfigurationPatternSample.setup")
+        .containsSubsequence(
+            "ConfigurationPatternSample.done1", "ConfigurationPatternSample.teardown")
+        .containsSubsequence(
+            "ConfigurationPatternSample.done2", "ConfigurationPatternSample.teardown");
+    assertThat(names(run.results.getConfigurationFailures()))
+        .containsExactly("ConfigurationPatternSample.unrelatedCleanup");
+    assertThat(run.results.getConfigurationSkips()).isEmpty();
+    assertThat(names(run.results.getPassedTests()))
+        .containsExactly("ConfigurationPatternSample.run");
+  }
+
   /** Runs the classes, and records the results and the test methods of the run. */
   private static final class Run implements ITestListener, IInvokedMethodListener {
 
     private final TestListenerAdapter results = new TestListenerAdapter();
     private final List<ITestNGMethod> allMethods = new ArrayList<>();
     private final List<String> started = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> configurationsStarted =
+        Collections.synchronizedList(new ArrayList<>());
 
     private Run(Class<?>... classes) {
       this(null, null, classes);
@@ -243,6 +273,8 @@ public class DependsOnMethodsPatternTest extends SimpleBaseTest {
     public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
       if (method.isTestMethod()) {
         started.add(name(testResult.getMethod()));
+      } else {
+        configurationsStarted.add(name(testResult.getMethod()));
       }
     }
 
@@ -258,6 +290,26 @@ public class DependsOnMethodsPatternTest extends SimpleBaseTest {
       return Arrays.stream(upstream)
           .map(DependsOnMethodsPatternTest::name)
           .collect(Collectors.toList());
+    }
+
+    /**
+     * The methods that the dependsOnMethods value of a {@code @BeforeMethod} or
+     * {@code @AfterMethod} method of the test class names, among the configuration methods of the
+     * same kind.
+     */
+    private List<String> configurationDependenciesOf(String methodName) {
+      ITestClass testClass = allMethods.get(0).getTestClass();
+      for (ITestNGMethod[] sameKind :
+          Arrays.asList(testClass.getBeforeTestMethods(), testClass.getAfterTestMethods())) {
+        for (ITestNGMethod method : sameKind) {
+          if (method.getMethodName().equals(methodName)) {
+            return Arrays.stream(MethodHelper.findDependedUponMethods(method, sameKind))
+                .map(DependsOnMethodsPatternTest::name)
+                .collect(Collectors.toList());
+          }
+        }
+      }
+      throw new AssertionError("No @BeforeMethod or @AfterMethod method named " + methodName);
     }
   }
 
