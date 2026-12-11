@@ -230,6 +230,7 @@ https
 icb
 icl
 ie
+ignoreFailure
 include
 includedGroups
 includedMethods
@@ -331,6 +332,7 @@ nullness
 objectClass
 objectFactory
 occurrenceIndex
+occurringClazz
 onClose
 onFinish
 onStart

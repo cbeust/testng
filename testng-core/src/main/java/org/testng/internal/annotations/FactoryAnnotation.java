@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.Lazy;
 
-/** An implementation of IFactory */
+/** Holds the values of a {@code @Factory} annotation. An annotation transformer can change them. */
 public class FactoryAnnotation extends BaseAnnotation implements IFactoryAnnotation {
 
   private String m_dataProvider = "";

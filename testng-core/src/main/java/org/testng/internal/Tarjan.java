@@ -8,10 +8,12 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Finds the strongly connected component of one node of a graph, with the Tarjan algorithm. In a
- * graph of dependencies, such a component of more than one node is a cycle.
+ * Finds the nodes of a cycle in a graph of dependencies, with the Tarjan algorithm for strongly
+ * connected components. In such a component, each node depends on each other node, direct or not. A
+ * component with a cycle holds more than one node, or one node that depends on itself. It can hold
+ * more than one cycle.
  *
- * <p>The search follows the predecessors of each node.
+ * <p>The search starts at one node and follows the predecessors of each node.
  *
  * @param <T> the type of the nodes.
  * @author cbeust
@@ -64,8 +66,8 @@ public class Tarjan<T> {
         component.add(n);
       } while (!n.equals(start));
       // A node that is alone in its component is not a cycle, unless it depends on itself. Keep
-      // the first cycle that the search completes, so that a node that only depends on a cycle
-      // does not replace it.
+      // the first component with a cycle that the search completes, so that a node that only
+      // depends on it does not replace it.
       boolean isCycle = component.size() > 1 || graph.getPredecessors(start).contains(start);
       if (isCycle && m_cycle.isEmpty()) {
         m_cycle = component;
@@ -74,11 +76,11 @@ public class Tarjan<T> {
   }
 
   /**
-   * Returns the nodes of the strongly connected component of the start node. When the start node is
-   * on no cycle, the list holds only the start node. That is so also when the start node depends on
-   * a cycle (GITHUB-3703).
+   * Returns the first component with a cycle that the search completes. The component can hold more
+   * than one cycle. It can hold the start node, or only nodes that the start node depends on,
+   * direct or not.
    *
-   * @return the nodes.
+   * @return the nodes of the component, or an empty list when the search finds no cycle.
    */
   public List<T> getCycle() {
     return m_cycle;
