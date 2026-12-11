@@ -291,14 +291,78 @@ public class MethodHelper {
     if (results.foundAtLeastAMethod) {
       return results.matchedMethods;
     }
-    // Put the name of the test class in place of the class name in the value, and try again.
-    int lastIndex = regexp.lastIndexOf('.');
-    if (lastIndex == -1) {
+    if (dependency.indexOf('.') == -1) {
       return results.matchedMethods;
     }
-    String clazzName = effectiveTestClass(m).getName();
-    String newMethodName = clazzName + regexp.substring(lastIndex);
-    return matchMethod(candidates, newMethodName, nameOf).matchedMethods;
+    return matchOnTestClass(candidates, dependency, effectiveTestClass(m), nameOf).matchedMethods;
+  }
+
+  /**
+   * GITHUB-949. Tries a {@code dependsOnMethods} value that has a dot, and that names no method,
+   * again on the test class. Each method goes by the name of the test class, also a method that the
+   * class inherits. When the value starts with the name of the test class or of a superclass, the
+   * rest is a pattern for the methods of the test class. A value that is a class name and a method
+   * name, such as {@code com.example.Other.setup}, names the method of the test class with that
+   * name. There the names of {@code nameOf} stay, so that a method that the test class inherits
+   * does not take the place of the method of the other class. Any other value, or one that names no
+   * method that way, is a pattern for the methods of the test class, such as {@code init.*} or
+   * {@code init.[12]}.
+   */
+  private static MatchResults matchOnTestClass(
+      ITestNGMethod[] candidates,
+      String dependency,
+      Class<?> testClass,
+      Function<ITestNGMethod, String> nameOf) {
+    String prefix = Pattern.quote(testClass.getName() + ".");
+    Function<ITestNGMethod, String> byTestClass =
+        each -> effectiveTestClass(each).getName() + "." + each.getMethodName();
+    Class<?> named = classNamedBy(dependency, testClass);
+    if (named != null) {
+      String methodPart = dependency.substring(named.getName().length() + 1);
+      return matchMethod(candidates, onTestClass(prefix, methodPart), byTestClass);
+    }
+    if (isQualifiedMethodName(dependency)) {
+      String methodName = dependency.substring(dependency.lastIndexOf('.') + 1);
+      MatchResults results =
+          matchMethod(candidates, prefix + methodName.replace("$", "\\$"), nameOf);
+      if (results.foundAtLeastAMethod) {
+        return results;
+      }
+    }
+    return matchMethod(candidates, onTestClass(prefix, dependency), byTestClass);
+  }
+
+  /**
+   * Returns a pattern for the methods of the test class whose names {@code methodPattern} matches.
+   * The group puts the name of the test class before each alternative of {@code methodPattern},
+   * such as {@code init01|init.[12]}.
+   */
+  private static String onTestClass(String prefix, String methodPattern) {
+    return prefix + "(?:" + methodPattern.replace("$", "\\$") + ")";
+  }
+
+  /** Returns whether {@code value} is Java identifiers joined by dots, such as {@code a.B.c}. */
+  static boolean isQualifiedMethodName(String value) {
+    for (String part : value.split("\\.", -1)) {
+      if (part.isEmpty()
+          || !Character.isJavaIdentifierStart(part.codePointAt(0))
+          || !part.codePoints().skip(1).allMatch(Character::isJavaIdentifierPart)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns {@code testClass}, or the superclass of it, whose name {@code dependency} starts with,
+   * followed by a dot. Returns {@code null} when the value starts with the name of none of them.
+   */
+  private static @Nullable Class<?> classNamedBy(String dependency, Class<?> testClass) {
+    Class<?> named = testClass;
+    while (named != null && !dependency.startsWith(named.getName() + ".")) {
+      named = named.getSuperclass();
+    }
+    return named;
   }
 
   /**

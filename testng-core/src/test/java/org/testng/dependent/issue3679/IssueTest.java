@@ -290,28 +290,37 @@ public class IssueTest extends SimpleBaseTest {
 
   /**
    * Candidate matching excludes the dependent method itself, so a pattern that would match only
-   * itself falls back to the test class in a group-filtered run just as it does at run time.
+   * itself falls back to the test class in a group-filtered run just as it does at run time. The
+   * fallback reads the rest of the value as a pattern for the methods of the test class, so it
+   * names the inherited {@code mainHelper} and not {@code helper}.
    */
   @Test(description = "GITHUB-3679")
   public void dependencyMatchingExcludesCurrentMethodBeforeFallback() {
     Run filtered = new Run("g", SelfExclusionRegexSample.class);
     assertThat(filtered.selected)
         .containsExactlyInAnyOrder(
-            "SelfExclusionRegexSample.helper", "SelfExclusionRegexSample.main");
+            "SelfExclusionRegexSample.mainHelper", "SelfExclusionRegexSample.main");
     assertPassedAndOrder(
         filtered,
-        List.of("SelfExclusionRegexSample.helper", "SelfExclusionRegexSample.main"),
-        "SelfExclusionRegexSample.helper",
+        List.of("SelfExclusionRegexSample.mainHelper", "SelfExclusionRegexSample.main"),
+        "SelfExclusionRegexSample.mainHelper",
         "SelfExclusionRegexSample.main");
 
     Run unfiltered = new Run(null, SelfExclusionRegexSample.class);
     assertThat(unfiltered.selected)
         .containsExactlyInAnyOrder(
-            "SelfExclusionRegexSample.helper", "SelfExclusionRegexSample.main");
+            "SelfExclusionRegexSample.helper",
+            "SelfExclusionRegexSample.mainHelper",
+            "SelfExclusionRegexSample.main");
+    assertThat(unfiltered.dependenciesOf("main"))
+        .containsExactly("SelfExclusionRegexSample.mainHelper");
     assertPassedAndOrder(
         unfiltered,
-        List.of("SelfExclusionRegexSample.helper", "SelfExclusionRegexSample.main"),
-        "SelfExclusionRegexSample.helper",
+        List.of(
+            "SelfExclusionRegexSample.helper",
+            "SelfExclusionRegexSample.mainHelper",
+            "SelfExclusionRegexSample.main"),
+        "SelfExclusionRegexSample.mainHelper",
         "SelfExclusionRegexSample.main");
   }
 

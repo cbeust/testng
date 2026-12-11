@@ -1,6 +1,7 @@
 package org.testng.internal;
 
 import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import org.testng.ITestNGMethod;
 import org.testng.ITestObjectFactory;
@@ -44,5 +45,15 @@ public class MethodHelperTest {
     ITestNGMethod[] methods = new ITestNGMethod[0];
 
     MethodHelper.findDependedUponMethods(method, methods);
+  }
+
+  @Test
+  public void qualifiedMethodNameIsJavaIdentifiersJoinedByDots() {
+    assertThat(MethodHelper.isQualifiedMethodName("com.example.Base.prepare")).isTrue();
+    // U+10400, a letter outside the Basic Multilingual Plane, takes two chars.
+    assertThat(MethodHelper.isQualifiedMethodName("com.example.Base.\uD801\uDC00")).isTrue();
+    assertThat(MethodHelper.isQualifiedMethodName("init.*")).isFalse();
+    assertThat(MethodHelper.isQualifiedMethodName("init01|init.[12]")).isFalse();
+    assertThat(MethodHelper.isQualifiedMethodName("com.example..prepare")).isFalse();
   }
 }
