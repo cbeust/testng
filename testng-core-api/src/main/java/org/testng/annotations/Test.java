@@ -45,8 +45,19 @@ public @interface Test {
    *
    * <p>From another class, a value names a method of a static nested class with the binary name of
    * that class, for example {@code com.example.Outer$Inner.method}, also when the nested class
-   * inherits the method. {@link Class#getName()} returns that name. In a top-level subclass of the
-   * nested class, such a value names the method of the subclass.
+   * inherits the method. {@link Class#getName()} returns that name. In a subclass of the nested
+   * class, such a value names the method of the subclass.
+   *
+   * <p>A value is a regular expression. With a dot, it is matched against the class name and the
+   * method name, and without one, against the method name. A value with a dot that names no method
+   * is tried again on the class of the test method. When it starts with the name of that class or
+   * of a superclass, the rest is a regular expression for the methods of the class, inherited ones
+   * included. A value made of Java identifiers joined by dots, such as {@code
+   * com.example.Base.prepare}, names the method with its last name that the class declares. Any
+   * other value, or one that names no method that way, is a regular expression for the names of the
+   * methods of the class, such as {@code init.*} or {@code init.[12]}. So {@code init.one} names a
+   * method {@code one} that the class declares, and is a regular expression only when the class
+   * declares no such method.
    *
    * @return the value
    */
