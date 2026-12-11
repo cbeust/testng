@@ -6,6 +6,8 @@ import static org.testng.xml.SuiteCorpus.parseFile;
 import static org.testng.xml.SuiteCorpus.parseString;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
@@ -63,6 +65,26 @@ public class XmlRoundTripTest {
             "the suite parsed back from the serialized form of %s must carry the same data",
             suiteFile)
         .isEqualTo(SuiteDigest.of(parsedFromFile));
+  }
+
+  /**
+   * A parser reads a tab or a line break in an attribute value as a space. Written as they are, a
+   * parameter whose value spans lines came back from testng-failed.xml with another value than the
+   * one its tests failed with.
+   */
+  @Test
+  public void aParameterValueKeepsItsTabsAndLineBreaks() {
+    String query = "select *\nfrom orders\r\n\twhere id = 1";
+    XmlSuite suite = new XmlSuite();
+    suite.setName("suite");
+    suite.setParameters(Map.of("query", query));
+    XmlTest test = new XmlTest(suite);
+    test.setName("test");
+    test.setXmlClasses(List.of(new XmlClass("test.sample.Sample1", false)));
+
+    XmlSuite reparsed = parseString("parameter-with-line-breaks.xml", suite.toXml());
+
+    assertThat(reparsed.getParameter("query")).isEqualTo(query);
   }
 
   /**
