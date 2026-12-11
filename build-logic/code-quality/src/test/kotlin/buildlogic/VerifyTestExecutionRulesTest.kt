@@ -595,6 +595,105 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
+    @Test(description = "meta-group include in <run> retains the meta-group name itself (GroupsHelper semantics)")
+    fun metaGroupIncludeRetainsMetaGroupName() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-meta-group-self").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="MetaGroupSelf">
+                    <test name="T">
+                        <groups>
+                            <define name="evenodd">
+                                <include name="even"/>
+                                <include name="odd"/>
+                            </define>
+                            <run>
+                                <include name="evenodd"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.MetaGroupSelfTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("MetaGroupSelfTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class MetaGroupSelfTest {
+                    @Test(groups = "evenodd")
+                    public void runsWithMetaGroupName() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.MetaGroupSelfTest")) {
+                "test.MetaGroupSelfTest must NOT be classified as group-filtered because TestNG retains the meta-group name itself, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test(description = "superclass with class-level @Test and unannotated public method prevents false exemption")
+    fun superclassClassLevelTestPreventsGroupFilteredExemption() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-super-class-level").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="SuperClassLevel">
+                    <test name="T">
+                        <groups>
+                            <run>
+                                <include name="fast"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.SubOfClassLevelBaseTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("ClassLevelBaseTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                @Test(groups = "fast")
+                public class ClassLevelBaseTest {
+                    public void inheritedTest() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("SubOfClassLevelBaseTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class SubOfClassLevelBaseTest extends ClassLevelBaseTest {
+                    @Test(groups = "broken")
+                    public void ownBrokenTest() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.SubOfClassLevelBaseTest")) {
+                "test.SubOfClassLevelBaseTest must NOT be classified as group-filtered when superclass has class-level @Test, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     @Test(description = "suite-file traversal is supported when computing groupFilteredClasses")
     fun suiteFileTraversalIsSupportedByGroupFilteredClasses() {
         val tempDir = java.nio.file.Files.createTempDirectory("test-suite-file").toFile()

@@ -386,24 +386,19 @@ internal fun parseGroupFilter(
     val excludes = mutableListOf<Regex>()
 
     fun expandInclude(name: String, visited: MutableSet<String>) {
-        val definition = defines[name]
-        if (definition != null) {
-            if (!visited.add(name)) return
-            definition.includes.forEach { expandInclude(it, visited) }
-            definition.excludes.forEach { excludes += Regex(asRegexp(it)) }
-        } else {
-            includes += Regex(asRegexp(name))
-        }
+        if (!visited.add(name)) return
+        // Match GroupsHelper.createGroups(): retain the original group name as well as its members.
+        includes += Regex(asRegexp(name))
+        val definition = defines[name] ?: return
+        definition.includes.forEach { expandInclude(it, visited) }
+        definition.excludes.forEach { excludes += Regex(asRegexp(it)) }
     }
 
     fun expandExclude(name: String, visited: MutableSet<String>) {
-        val definition = defines[name]
-        if (definition != null) {
-            if (!visited.add(name)) return
-            definition.includes.forEach { expandExclude(it, visited) }
-        } else {
-            excludes += Regex(asRegexp(name))
-        }
+        if (!visited.add(name)) return
+        excludes += Regex(asRegexp(name))
+        val definition = defines[name] ?: return
+        definition.includes.forEach { expandExclude(it, visited) }
     }
 
     INCLUDE_NAME.findAll(runBlock).forEach { expandInclude(it.groupValues[1], mutableSetOf()) }
@@ -439,6 +434,7 @@ internal fun isClassGroupFiltered(
 private data class CollectedClassMethods(
     val methodEffectiveGroups: List<Set<String>>,
     val ownClassGroups: Set<String>,
+    val hasClassLevelTest: Boolean,
 )
 
 private fun collectMethodEffectiveGroups(
@@ -455,6 +451,7 @@ private fun collectMethodEffectiveGroups(
     val simpleName = className.substringAfterLast('.').substringAfterLast('$')
 
     val classHeaderMatch = Regex("""(?s)(@Test\b(?:\([^)]*\))?)\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:public|protected|private|abstract|static|final|\s)*\bclass\s+$simpleName\b""").find(cleanSource)
+    val hasClassLevelTest = classHeaderMatch != null
     val classGroups = if (classHeaderMatch != null) extractGroups(classHeaderMatch.groupValues[1]) else emptySet()
 
     val classIndex = cleanSource.indexOf("class $simpleName")
@@ -470,6 +467,9 @@ private fun collectMethodEffectiveGroups(
             ?: return null
         val superCollected = collectMethodEffectiveGroups(superFqcn, superSource, resolver, visited)
             ?: return null
+        // Conservatively refuse to exempt if any superclass has class-level @Test, since
+        // unannotated public methods on that superclass become test methods in TestNG.
+        if (superCollected.hasClassLevelTest) return null
         superCollected.methodEffectiveGroups
     } else {
         emptyList()
@@ -493,7 +493,7 @@ private fun collectMethodEffectiveGroups(
         if (inheritGroups) classGroups + methodGroups else methodGroups
     }.toList()
 
-    return CollectedClassMethods(ownMethods + inheritedMethods, classGroups)
+    return CollectedClassMethods(ownMethods + inheritedMethods, classGroups, hasClassLevelTest)
 }
 
 private fun resolveSuperclassSource(
