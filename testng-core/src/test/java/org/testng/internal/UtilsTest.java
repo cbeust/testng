@@ -228,6 +228,30 @@ public class UtilsTest {
         .doesNotContain("AccessibleObject.checkCanSetAccessible");
   }
 
+  @Test
+  public void shortStackTraceDecidesByTheClassOfAFrame() {
+    String trace =
+        String.join(
+            "\n",
+            "java.lang.IllegalStateException: boom",
+            "at org.testng.internal setup failed",
+            "\tat org.testng.bridge/com.acme.Mapper.map(Mapper.java:1)",
+            "\tat com.acme.MapperTest$$Lambda/0x0000000800c04000.run(Unknown Source)",
+            "\tat org.testng.internal.invokers.MethodInvocationHelper$$Lambda/0x0000000800c03000"
+                + ".run(Unknown Source)",
+            "\tat app//org.testng.internal.invokers.TestInvoker$$Lambda/0x0000000800c05000"
+                + ".invoke(Unknown Source)");
+
+    assertThat(Utils.filterTrace(trace))
+        .containsSubsequence(
+            "java.lang.IllegalStateException: boom",
+            "at org.testng.internal setup failed",
+            "\tat org.testng.bridge/com.acme.Mapper.map(Mapper.java:1)",
+            "\tat com.acme.MapperTest$$Lambda/0x0000000800c04000.run(Unknown Source)",
+            "... Removed 2 stack frames")
+        .doesNotContain("MethodInvocationHelper", "TestInvoker");
+  }
+
   @Test(description = "GITHUB-2830")
   public void toStringShouldBeFailsafe() {
     Unrenderable unrenderable = new Unrenderable();

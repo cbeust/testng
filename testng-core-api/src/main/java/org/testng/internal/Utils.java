@@ -505,15 +505,25 @@ public final class Utils {
    */
   private static boolean isExcludedFrame(String line) {
     String frame = line.trim();
-    if (!frame.startsWith("at ")) {
+    int sourceStart = frame.indexOf('(');
+    // A frame ends with its source in parentheses, as in "(Utils.java:12)" or "(Native Method)". A
+    // line of a message that starts with "at " does not.
+    if (!frame.startsWith("at ") || sourceStart == -1 || !frame.endsWith(")")) {
       return false;
     }
-    int sourceStart = frame.indexOf('(');
-    String method = frame.substring(3, sourceStart == -1 ? frame.length() : sourceStart);
+    String qualifiedMethod = frame.substring(3, sourceStart);
+    // A frame can name a class loader and a module before the class, as in
+    // "app//org.testng.TestRunner.run" or "java.base/java.lang.reflect.Method.invoke". Only the
+    // class decides, so a module named "org.testng.bridge" does not exclude the frames of its
+    // classes. The name of a hidden class, such as a lambda, has a slash of its own:
+    // "com.acme.Foo$$Lambda/0x0000000800c03000".
+    int classStart = qualifiedMethod.lastIndexOf('/');
+    if (classStart != -1 && qualifiedMethod.startsWith("0x", classStart + 1)) {
+      classStart = qualifiedMethod.lastIndexOf('/', classStart - 1);
+    }
+    String method = qualifiedMethod.substring(classStart + 1);
     for (String excluded : EXCLUDED_FRAME_PACKAGES) {
-      // A frame can name a class loader and a module before the class, as in
-      // "app//org.testng.TestRunner.run" or "java.base/java.lang.reflect.Method.invoke".
-      if (method.startsWith(excluded) || method.contains("/" + excluded)) {
+      if (method.startsWith(excluded)) {
         return true;
       }
     }
