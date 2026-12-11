@@ -414,7 +414,18 @@ public class XmlMethodSelector implements IMethodSelector {
    * @param script the script, or {@code null} to use the groups and the tags.
    */
   public void setScript(@Nullable XmlScript script) {
-    scriptSelector = script == null ? null : ScriptSelectorFactory.getScriptSelector(script);
+    setScript(script, RuntimeBehavior.isScriptSelectionEnabled());
+  }
+
+  /**
+   * Sets the script with the runner's script selection setting.
+   *
+   * @param script the script, or {@code null} to use the groups and the tags.
+   * @param enabled whether the runner enabled script selection.
+   */
+  public void setScript(@Nullable XmlScript script, boolean enabled) {
+    scriptSelector =
+        script == null ? null : ScriptSelectorFactory.getScriptSelector(script, enabled);
   }
 
   @Override

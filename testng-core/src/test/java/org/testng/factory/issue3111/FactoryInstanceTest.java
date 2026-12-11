@@ -153,6 +153,7 @@ public class FactoryInstanceTest extends SimpleBaseTest {
   @Test(description = "GITHUB-3111")
   public void factoryInstancesAreHonouredUnderAScriptMethodSelector() {
     TestNG tng = create();
+    tng.setScriptSelectionEnabled(true);
     tng.setTestSuites(
         Collections.singletonList(
             getPathToResource("xml/issue3111/factory-instances-with-script.xml")));

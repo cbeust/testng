@@ -34,6 +34,22 @@ public class TestHelper {
    */
   public static ForkResult runTestNG(List<String> jvmArgs, List<String> args)
       throws IOException, InterruptedException {
+    return runTestNG(TestNG.class, jvmArgs, args);
+  }
+
+  /**
+   * Runs the given Java main class with the TestNG class path and captures its output.
+   *
+   * <p>The child uses UTF-8 for its default charset and captured output. These options override
+   * encoding options in {@code jvmArgs}. The captured streams use UTF-8 decoding.
+   *
+   * @param mainClass the Java main class to run.
+   * @param jvmArgs the child JVM options.
+   * @param args the command line arguments.
+   * @return the exit status and captured output.
+   */
+  public static ForkResult runTestNG(Class<?> mainClass, List<String> jvmArgs, List<String> args)
+      throws IOException, InterruptedException {
     Path directory = createRandomDirectory();
     Path stdout = directory.resolve("stdout.txt");
     Path stderr = directory.resolve("stderr.txt");
@@ -50,7 +66,7 @@ public class TestHelper {
             "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
             "-cp",
             System.getProperty("java.class.path"),
-            TestNG.class.getName()));
+            mainClass.getName()));
     command.addAll(args);
     Reporter.log("Executing the command " + command, 2, true);
     Process process = null;

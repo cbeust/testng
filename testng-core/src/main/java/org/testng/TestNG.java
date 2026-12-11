@@ -1207,7 +1207,7 @@ public class TestNG {
   private @Nullable Boolean m_groupByInstances;
   private boolean m_generateResultsPerSuite = false;
 
-  private IConfiguration m_configuration;
+  private Configuration m_configuration;
 
   /**
    * Sets the verbose level. It overrides the level in the suite files.
@@ -1506,7 +1506,9 @@ public class TestNG {
    */
   public void run() {
     runFailed = false;
+    boolean ownScriptSelectionSnapshot = false;
     try {
+      ownScriptSelectionSnapshot = m_configuration.beginScriptSelection();
       initializeEverything();
       sanityCheck();
 
@@ -1546,6 +1548,10 @@ public class TestNG {
       runFailed = true;
       exitCode = ExitCode.newExitCodeRepresentingFailure();
       throw cause;
+    } finally {
+      if (ownScriptSelectionSnapshot) {
+        m_configuration.endScriptSelection();
+      }
     }
   }
 
@@ -1642,6 +1648,18 @@ public class TestNG {
    *     text, and returns an empty list.
    */
   public List<ISuite> runSuitesLocally() {
+    boolean ownSnapshot = false;
+    try {
+      ownSnapshot = m_configuration.beginScriptSelection();
+      return runSuitesLocallyWithSnapshot();
+    } finally {
+      if (ownSnapshot) {
+        m_configuration.endScriptSelection();
+      }
+    }
+  }
+
+  private List<ISuite> runSuitesLocallyWithSnapshot() {
     if (m_suites.isEmpty()) {
       error("No test suite found. Nothing to run");
       usage();
@@ -1782,6 +1800,7 @@ public class TestNG {
    * @param xmlSuite the suite.
    */
   private void createSuiteRunners(SuiteRunnerMap suiteRunnerMap /* OUT */, XmlSuite xmlSuite) {
+    TestRunner.checkScriptSelection(m_configuration, xmlSuite.getMethodSelectors());
     // A skip setting on this object overrides the setting of the suite. Note: the default value,
     // false, is not null, so it overrides the suite too.
     if (null != m_skipFailedInvocationCounts) {
@@ -2124,6 +2143,19 @@ public class TestNG {
    */
   public void setOverrideIncludedMethods(boolean overrideIncludedMethods) {
     m_configuration.setOverrideIncludedMethods(overrideIncludedMethods);
+  }
+
+  /**
+   * Enables or disables script-based method selection for this TestNG instance.
+   *
+   * <p>This setting overrides the {@code testng.script.selection.enabled} system property. TestNG
+   * captures the effective setting at the start of each execution. Changes made after an execution
+   * starts take effect on the next execution.
+   *
+   * @param enabled whether script-based method selection is enabled.
+   */
+  public void setScriptSelectionEnabled(boolean enabled) {
+    m_configuration.setScriptSelectionEnabled(enabled);
   }
 
   /**

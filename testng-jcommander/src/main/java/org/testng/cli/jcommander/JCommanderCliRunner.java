@@ -2,6 +2,7 @@ package org.testng.cli.jcommander;
 
 import com.beust.jcommander.JCommander;
 import com.beust.jcommander.ParameterException;
+import org.testng.TestNGException;
 import org.testng.cli.AbstractCliRunner;
 import org.testng.cli.CliOptions;
 import org.testng.cli.CliParseException;
@@ -13,6 +14,25 @@ import org.testng.cli.CliParseException;
  * @since 7.13
  */
 public class JCommanderCliRunner extends AbstractCliRunner {
+
+  /**
+   * Runs the command line and exits with the status of the run.
+   *
+   * @param args the TestNG command line arguments.
+   */
+  public static void main(String[] args) {
+    JCommanderCliRunner runner = new JCommanderCliRunner();
+    int status;
+    try {
+      status = runner.run(args, null).getStatus();
+    } catch (TestNGException ex) {
+      String message = ex.getMessage();
+      System.err.println(message == null ? "" : message.trim());
+      runner.usage();
+      status = 1;
+    }
+    System.exit(status);
+  }
 
   @Override
   protected CliOptions parse(String[] argv) {
