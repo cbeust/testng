@@ -48,6 +48,16 @@ public final class Utils {
 
   private static final Map<Character, String> ESCAPES = new HashMap<>();
 
+  /** The packages whose frames a short stack trace leaves out. */
+  private static final String[] EXCLUDED_FRAME_PACKAGES = {
+    "org.testng.",
+    "java.lang.reflect.",
+    "jdk.internal.reflect.",
+    "sun.reflect.",
+    "org.gradle.",
+    "org.apache.maven.surefire."
+  };
+
   static {
     ESCAPES.put('<', "&lt;");
     ESCAPES.put('>', "&gt;");
@@ -470,23 +480,11 @@ public final class Utils {
       }
       buf.append(line).append(LINE_SEP);
 
-      //
-      // the stack frames of the trace
-      //
-      String[] excludedStrings =
-          new String[] {"org.testng", "reflect", "org.gradle", "org.apache.maven.surefire"};
-
       int excludedCount = 0;
       while ((line = bufferedReader.readLine()) != null) {
-        boolean isExcluded = false;
-        for (String excluded : excludedStrings) {
-          if (line.contains(excluded)) {
-            isExcluded = true;
-            excludedCount++;
-            break;
-          }
-        }
-        if (!isExcluded) {
+        if (isExcludedFrame(line)) {
+          excludedCount++;
+        } else {
           buf.append(line).append(LINE_SEP);
         }
       }
@@ -498,6 +496,28 @@ public final class Utils {
     }
 
     return buf.toString();
+  }
+
+  /**
+   * Whether a line of a printed stack trace is a frame of a class in {@link
+   * #EXCLUDED_FRAME_PACKAGES}. The lines of the message, the causes and the "... n more" lines are
+   * not frames, so they are always kept.
+   */
+  private static boolean isExcludedFrame(String line) {
+    String frame = line.trim();
+    if (!frame.startsWith("at ")) {
+      return false;
+    }
+    int sourceStart = frame.indexOf('(');
+    String method = frame.substring(3, sourceStart == -1 ? frame.length() : sourceStart);
+    for (String excluded : EXCLUDED_FRAME_PACKAGES) {
+      // A frame can name a class loader and a module before the class, as in
+      // "app//org.testng.TestRunner.run" or "java.base/java.lang.reflect.Method.invoke".
+      if (method.startsWith(excluded) || method.contains("/" + excluded)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static String toString(Object object, Class<?> objectClass) {

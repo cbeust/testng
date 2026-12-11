@@ -170,6 +170,64 @@ public class UtilsTest {
         .contains("java.lang.IllegalStateException: message not available");
   }
 
+  @Test(description = "A frame is left out by the package of its class, not by a word it contains")
+  public void shortStackTraceKeepsTheFramesOfOtherPackagesThatMentionReflect() {
+    String trace =
+        String.join(
+            "\n",
+            "java.lang.IllegalStateException: boom",
+            "\tat com.acme.reflection.Mapper.map(Mapper.java:10)",
+            "\tat com.acme.MapperTest.reflectsTheFields(MapperTest.java:5)",
+            "\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke("
+                + "DirectMethodHandleAccessor.java:103)",
+            "\tat java.base/java.lang.reflect.Method.invoke(Method.java:580)",
+            "\tat sun.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62)",
+            "\tat org.testng.internal.invokers.MethodInvocationHelper.invokeMethod("
+                + "MethodInvocationHelper.java:141)",
+            "\tat app//org.testng.TestRunner.run(TestRunner.java:600)",
+            "\tat org.gradle.api.internal.tasks.testing.testng.TestNGTestClassProcessor.runTests("
+                + "TestNGTestClassProcessor.java:141)",
+            "\tat org.apache.maven.surefire.testng.TestNGExecutor.run(TestNGExecutor.java:100)");
+
+    assertThat(Utils.filterTrace(trace))
+        .contains("\tat com.acme.reflection.Mapper.map(Mapper.java:10)")
+        .contains("\tat com.acme.MapperTest.reflectsTheFields(MapperTest.java:5)")
+        .doesNotContain(
+            "jdk.internal.reflect",
+            "java.lang.reflect",
+            "sun.reflect",
+            "org.testng",
+            "org.gradle",
+            "org.apache.maven.surefire")
+        .endsWith("... Removed 7 stack frames");
+  }
+
+  @Test(description = "A line of the message or a cause is not a frame, whatever it mentions")
+  public void shortStackTraceKeepsTheMessageAndTheCauses() {
+    String trace =
+        String.join(
+            "\n",
+            "java.lang.IllegalStateException: Could not map the fields",
+            "of com.acme.Order by reflection",
+            "\tat com.acme.Mapper.map(Mapper.java:10)",
+            "Caused by: java.lang.reflect.InaccessibleObjectException: Unable to make field private",
+            "\tat java.base/java.lang.reflect.AccessibleObject.checkCanSetAccessible("
+                + "AccessibleObject.java:388)",
+            "\tat com.acme.Mapper.open(Mapper.java:20)",
+            "\t... 1 more");
+
+    assertThat(Utils.filterTrace(trace))
+        .containsSubsequence(
+            "java.lang.IllegalStateException: Could not map the fields",
+            "of com.acme.Order by reflection",
+            "\tat com.acme.Mapper.map(Mapper.java:10)",
+            "Caused by: java.lang.reflect.InaccessibleObjectException: Unable to make field private",
+            "\tat com.acme.Mapper.open(Mapper.java:20)",
+            "\t... 1 more",
+            "... Removed 1 stack frames")
+        .doesNotContain("AccessibleObject.checkCanSetAccessible");
+  }
+
   @Test(description = "GITHUB-2830")
   public void toStringShouldBeFailsafe() {
     Unrenderable unrenderable = new Unrenderable();
