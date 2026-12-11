@@ -236,6 +236,7 @@ public class UtilsTest {
             "java.lang.IllegalStateException: boom",
             "at org.testng.internal setup failed",
             "\tat org.testng.bridge/com.acme.Mapper.map(Mapper.java:1)",
+            "\tat app/org.testng.extension/com.acme.Mapper.map(Mapper.java:10)",
             "\tat com.acme.MapperTest$$Lambda/0x0000000800c04000.run(Unknown Source)",
             "\tat org.testng.internal.invokers.MethodInvocationHelper$$Lambda/0x0000000800c03000"
                 + ".run(Unknown Source)",
@@ -247,6 +248,7 @@ public class UtilsTest {
             "java.lang.IllegalStateException: boom",
             "at org.testng.internal setup failed",
             "\tat org.testng.bridge/com.acme.Mapper.map(Mapper.java:1)",
+            "\tat app/org.testng.extension/com.acme.Mapper.map(Mapper.java:10)",
             "\tat com.acme.MapperTest$$Lambda/0x0000000800c04000.run(Unknown Source)",
             "... Removed 2 stack frames")
         .doesNotContain("MethodInvocationHelper", "TestInvoker");
