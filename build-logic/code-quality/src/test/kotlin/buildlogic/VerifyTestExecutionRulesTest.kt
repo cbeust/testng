@@ -188,6 +188,34 @@ class VerifyTestExecutionRulesTest {
         )
     }
 
+    @Test(description = "an explicitly platform-dependent pass or skip is accepted")
+    fun aPlatformDependentStatusIsAccepted() {
+        val expected = Outcome("PASS|SKIP", 1)
+        assertNoProblem(
+            Evidence(
+                ranNow = mapOf("test.A#one" to Outcome("PASS", 1)),
+                expected = mapOf("test.A#one" to expected),
+            )
+        )
+        assertNoProblem(
+            Evidence(
+                ranNow = mapOf("test.A#one" to Outcome("SKIP", 1)),
+                expected = mapOf("test.A#one" to expected),
+            )
+        )
+    }
+
+    @Test(description = "a platform-dependent pass or skip still rejects failures")
+    fun aPlatformDependentStatusDoesNotAcceptFailure() {
+        assertProblem(
+            Evidence(
+                ranNow = mapOf("test.A#one" to Outcome("FAIL", 1)),
+                expected = mapOf("test.A#one" to Outcome("PASS|SKIP", 1)),
+            ),
+            "no longer match their recorded outcome",
+        )
+    }
+
     @Test(description = "a lost invocation fails, which is how a dropped data provider row shows")
     fun aLostInvocationIsReported() {
         assertProblem(
@@ -282,9 +310,22 @@ class VerifyTestExecutionRulesTest {
     fun aWellFormedFileIsRead() {
         val read = readInventory(
             "execution-inventory.txt",
-            listOf("test.A#one\tPASS 1", "", "test.B#two\tSKIP 3", "   "),
+            listOf(
+                "test.A#one\tPASS 1",
+                "test.B#two\tPASS|SKIP 1",
+                "",
+                "test.C#three\tSKIP 3",
+                "   ",
+            ),
         )
-        assert(read == mapOf("test.A#one" to Outcome("PASS", 1), "test.B#two" to Outcome("SKIP", 3))) {
+        assert(
+            read ==
+                mapOf(
+                    "test.A#one" to Outcome("PASS", 1),
+                    "test.B#two" to Outcome("PASS|SKIP", 1),
+                    "test.C#three" to Outcome("SKIP", 3),
+                )
+        ) {
             "read the wrong thing: $read"
         }
     }

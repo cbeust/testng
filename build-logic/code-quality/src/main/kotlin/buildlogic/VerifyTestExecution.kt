@@ -219,16 +219,31 @@ abstract class VerifyTestExecution : DefaultTask() {
             // `now.invocations < was.invocations` is false for every real count, so a lost
             // data-provider row would go unreported for that test forever.
             require(invocations > 0) { "an outcome runs at least once, got $invocations" }
+            require(status in VALID_STATUSES || status == PLATFORM_DEPENDENT_PASS_SKIP) {
+                "unsupported outcome status: $status"
+            }
         }
 
         override fun toString() = "$status $invocations"
 
+        fun accepts(actualStatus: String): Boolean =
+            actualStatus == status
+                || (status == PLATFORM_DEPENDENT_PASS_SKIP
+                    && (actualStatus == "PASS" || actualStatus == "SKIP"))
+
         companion object {
+            private val VALID_STATUSES = setOf("PASS", "SKIP", "FAIL")
+            private const val PLATFORM_DEPENDENT_PASS_SKIP = "PASS|SKIP"
+
             fun parse(text: String): Outcome? {
                 val parts = text.trim().split(Regex("\\s+"))
                 if (parts.size != 2) return null
                 val invocations = parts[1].toIntOrNull() ?: return null
-                return if (invocations > 0) Outcome(parts[0], invocations) else null
+                return try {
+                    if (invocations > 0) Outcome(parts[0], invocations) else null
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
             }
         }
     }
@@ -278,7 +293,8 @@ internal data class Evidence(
 )
 
 /**
- * Reads the inventory. Every non-blank line must be `class#method`, a tab, then a status and a count.
+ * Reads the inventory. Every non-blank line must be `class#method`, a tab, then a status and count.
+ * `PASS|SKIP` records a test whose supported outcome depends on the platform.
  *
  * A line that does not parse is refused, not skipped. Skipping one made the entry look like a test
  * that had never existed, so the rule that reports a lost test could not report it -- and that rule
@@ -399,7 +415,7 @@ internal fun problemsIn(e: Evidence): List<String> {
     // news, but it still means the recorded outcome is stale.
     val changed = e.expected.filter { (name, was) ->
         val now = e.ranNow[name] ?: return@filter false
-        now.status != was.status || now.invocations < was.invocations
+        !was.accepts(now.status) || now.invocations < was.invocations
     }
 
     if (gone.isNotEmpty()) {

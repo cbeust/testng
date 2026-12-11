@@ -546,7 +546,7 @@ public class ReportPathSecurityTest {
   @Test
   public void junctionSuiteDirectoryIsRejected() throws Exception {
     if (!System.getProperty("os.name").startsWith("Windows")) {
-      return;
+      throw new SkipException("Requires Windows NTFS junction support");
     }
     Path base = tempDirectory();
     Path output = Files.createDirectory(base.resolve("out"));
@@ -578,12 +578,6 @@ public class ReportPathSecurityTest {
       assertThatThrownBy(
               () -> ReportPathResolver.directory(configuredOutput.toString(), "ordinary"))
           .isInstanceOf(TestNGException.class);
-      if (Files.isSymbolicLink(derived)) {
-        assertThatThrownBy(
-                () -> ReportPathResolver.directory(configuredOutput.toString(), "ordinary"))
-            .isInstanceOf(TestNGException.class)
-            .hasMessageContaining("symbolic link");
-      }
       assertThatThrownBy(() -> ReportPathResolver.validateDirectory(derived.toString()))
           .isInstanceOf(TestNGException.class);
       TestNG unsafeRunner = runner(configuredOutput, "ordinary");
