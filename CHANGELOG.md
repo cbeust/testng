@@ -43,6 +43,7 @@ Next release: 7.13.0.
 
 ### Changed
 
+- [GITHUB-3744](https://github.com/testng-team/testng/issues/3744): Script-based method selection requires an explicit runner opt-in.
 - Built-in report paths use a stable internal component when a suite or test name is unsafe as a path or report link. Report content keeps the original name. Ordinary names keep their existing paths (CyanM0un)
 - [GITHUB-3674](https://github.com/testng-team/testng/issues/3674): org.testng.internal.MethodInheritance orders the configuration methods of a class hierarchy by the depth of their class in the type hierarchy, so its sort no longer throws an IllegalArgumentException. It measures the depth of each type once per sort. Its public methods are unchanged (Eduardo Afonso)
 - [GITHUB-3676](https://github.com/testng-team/testng/issues/3676): org.testng.internal.MethodInstance.byXmlOrder(List) is new. It returns a comparator for the methods of one list, and the comparator follows the rules of Comparator. PreserveOrderMethodInterceptor sorts with it. org.testng.internal.MethodInstance.SORT_BY_INDEX is removed (PR #3689): it broke the rules of Comparator, and TestNG no longer sorts with it. byXmlOrder does not read the name of a `<test>` tag, and puts the methods of a class with no `<test>` tag, such as a class that a @Factory produced, in one more block. It is listed under Possible backward incompatible changes below. org.testng.internal.XmlMethodSelector.selects(String, String) is new. TestClass and MethodInstance use it to tell if an `<include>` tag selects a method (Eduardo Afonso)
@@ -89,6 +90,7 @@ Next release: 7.13.0.
 
 #### Possible backward incompatible changes
 
+- Script-based method selection is disabled by default. Set `testng.script.selection.enabled=true` in the runner JVM or call `TestNG.setScriptSelectionEnabled(true)`.
 - Report paths for suite and test names with separators or reserved characters now differ. Custom reporters should use `ISuite.getOutputDirectory()` for the suite directory and read report references instead of rebuilding a path from the logical name.
 - A test method with a successPercentage reports a failure as a failure, not as within the success percentage, when the failures so far, this one included, leave less than successPercentage percent of invocationCount to succeed. A run in which such a method failed more often than its successPercentage allows can fail where it used to pass. A data-driven method reports one more failure of each row as within the success percentage when (100 - successPercentage) percent of invocationCount is a whole number, as every failure with successPercentage = 0. A method with a threadPoolSize and no data provider used to report every failure as within the success percentage, unless successPercentage was 100.
 - An after configuration method no longer depends on the after method of an unrelated class of the same class hierarchy, such as another subclass of the same base class. Their order now comes from the priority and the method order, as it already did for before methods. See [GITHUB-3693](https://github.com/testng-team/testng/issues/3693) under Fixed below.

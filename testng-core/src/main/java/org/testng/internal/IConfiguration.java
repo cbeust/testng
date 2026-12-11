@@ -127,6 +127,16 @@ public interface IConfiguration {
    */
   void setOverrideIncludedMethods(boolean overrideIncludedMethods);
 
+  /** Returns whether script-based method selection is enabled. */
+  default boolean isScriptSelectionEnabled() {
+    return Boolean.getBoolean("testng.script.selection.enabled");
+  }
+
+  /** Sets whether script-based method selection is enabled. */
+  default void setScriptSelectionEnabled(boolean enabled) {
+    throw new UnsupportedOperationException();
+  }
+
   /**
    * Sets whether TestNG reports each data provider row of a skipped test method as its own skip.
    * This default does nothing.

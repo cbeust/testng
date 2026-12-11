@@ -21,6 +21,7 @@
  -->
    </groups>
 
+  <!-- Script selection requires -Dtestng.script.selection.enabled=true in the runner JVM. -->
   <method-selectors>
     <method-selector>
       <script language="javascript">foo()</script>

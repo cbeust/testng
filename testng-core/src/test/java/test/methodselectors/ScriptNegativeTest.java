@@ -39,6 +39,7 @@ public class ScriptNegativeTest extends SimpleBaseTest {
     selector.setScript(script);
     test.setMethodSelectors(Collections.singletonList(selector));
     TestNG tng = create(suite);
+    tng.setScriptSelectionEnabled(true);
     tng.run();
   }
 }

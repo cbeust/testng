@@ -562,6 +562,9 @@ public class TestRunner
   }
 
   private void initRunInfo(final XmlTest xmlTest) {
+    checkScriptSelection(m_configuration, xmlTest.getSuite().getMethodSelectors());
+    checkScriptSelection(m_configuration, xmlTest.getMethodSelectors());
+
     // Groups
     m_xmlMethodSelector.setIncludedGroups(createGroups(m_xmlTest.getIncludedGroups()));
     m_xmlMethodSelector.setExcludedGroups(createGroups(m_xmlTest.getExcludedGroups()));
@@ -591,6 +594,16 @@ public class TestRunner
           m_runInfo.addMethodSelector(s, selector.getPriority());
         }
       }
+    }
+  }
+
+  static void checkScriptSelection(
+      IConfiguration configuration, List<org.testng.xml.XmlMethodSelector> selectors) {
+    if (!configuration.isScriptSelectionEnabled()
+        && selectors.stream().anyMatch(selector -> selector.getScript() != null)) {
+      throw new TestNGException(
+          "Script-based method selection is disabled. Set the testng.script.selection.enabled"
+              + " system property to true or call TestNG.setScriptSelectionEnabled(true).");
     }
   }
 

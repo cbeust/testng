@@ -49,6 +49,7 @@ public class Configuration implements IConfiguration {
 
   private @Nullable ListenerComparator listenerComparator;
   private boolean overrideIncludedMethods = false;
+  private @Nullable Boolean scriptSelectionEnabled;
 
   private boolean includeAllDataDrivenTestsWhenSkipping;
 
@@ -195,6 +196,18 @@ public class Configuration implements IConfiguration {
   @Override
   public void setOverrideIncludedMethods(boolean overrideIncludedMethods) {
     this.overrideIncludedMethods = overrideIncludedMethods;
+  }
+
+  @Override
+  public boolean isScriptSelectionEnabled() {
+    return scriptSelectionEnabled != null
+        ? scriptSelectionEnabled
+        : IConfiguration.super.isScriptSelectionEnabled();
+  }
+
+  @Override
+  public void setScriptSelectionEnabled(boolean enabled) {
+    scriptSelectionEnabled = enabled;
   }
 
   @Override

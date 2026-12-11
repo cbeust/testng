@@ -1782,6 +1782,7 @@ public class TestNG {
    * @param xmlSuite the suite.
    */
   private void createSuiteRunners(SuiteRunnerMap suiteRunnerMap /* OUT */, XmlSuite xmlSuite) {
+    TestRunner.checkScriptSelection(m_configuration, xmlSuite.getMethodSelectors());
     // A skip setting on this object overrides the setting of the suite. Note: the default value,
     // false, is not null, so it overrides the suite too.
     if (null != m_skipFailedInvocationCounts) {
@@ -2124,6 +2125,17 @@ public class TestNG {
    */
   public void setOverrideIncludedMethods(boolean overrideIncludedMethods) {
     m_configuration.setOverrideIncludedMethods(overrideIncludedMethods);
+  }
+
+  /**
+   * Enables or disables script-based method selection for this TestNG instance.
+   *
+   * <p>This setting overrides the {@code testng.script.selection.enabled} system property.
+   *
+   * @param enabled whether script-based method selection is enabled.
+   */
+  public void setScriptSelectionEnabled(boolean enabled) {
+    m_configuration.setScriptSelectionEnabled(enabled);
   }
 
   /**

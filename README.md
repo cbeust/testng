@@ -9,6 +9,51 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 
 > **Note for contributors:** Building TestNG from source requires JDK 21 or higher. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
 
+### Script-based method selection
+
+Script selectors are disabled by default. A suite that requests a script fails with a configuration
+error unless the runner enables them. For example, this suite selects methods in the `fast` group:
+
+```xml
+<method-selectors>
+  <method-selector>
+    <script language="beanshell"><![CDATA[groups.containsKey("fast")]]></script>
+  </method-selector>
+</method-selectors>
+```
+
+Add a compatible script engine, such as BeanShell, to the test runtime classpath. For a direct JVM
+or command-line run, enable the feature in the JVM that runs TestNG:
+
+```shell
+java -Dtestng.script.selection.enabled=true -cp "$TEST_CLASSPATH" org.testng.TestNG testng.xml
+```
+
+For Maven Surefire or Failsafe, pass the property to the test JVM in the plugin configuration:
+
+```xml
+<configuration>
+  <systemPropertyVariables>
+    <testng.script.selection.enabled>true</testng.script.selection.enabled>
+  </systemPropertyVariables>
+</configuration>
+```
+
+For a Gradle test task, configure the property on the test worker:
+
+```kotlin
+tasks.withType<Test>().configureEach {
+    systemProperty("testng.script.selection.enabled", "true")
+}
+```
+
+Programmatic runners can call `testng.setScriptSelectionEnabled(true)` or
+`testng.setScriptSelectionEnabled(false)`. This setting applies to that `TestNG` instance and
+overrides the JVM property. Without an API setting, TestNG reads the property when it initializes
+each test. The property applies to all instances in that JVM that do not override it.
+Class-based method selectors and suites without scripts do not need this setting.
+If TestNG writes a failed-suite XML file with a script, enable script selection when you rerun it.
+
 ### Release Notes
 
 [CHANGELOG.md](CHANGELOG.md) carries the releases the project recorded, back to 0.2. Some published

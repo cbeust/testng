@@ -1702,6 +1702,12 @@ test.methodselectors.MethodSelectorTest#setTestMethodsReceivesTheKnownTestMethod
 test.methodselectors.MethodSelectorTest#testFilteringOfMethodsWork	PASS 1
 test.methodselectors.MethodSelectorTest#testNoMethodsAreExecutedWithNoMatchFound	PASS 1
 test.methodselectors.ScriptNegativeTest#testNegativeScenario	PASS 1
+test.methodselectors.ScriptSelectionTest#apiSettingDoesNotEnableAnotherInstance	PASS 1
+test.methodselectors.ScriptSelectionTest#nonScriptSelectionStillWorks	PASS 1
+test.methodselectors.ScriptSelectionTest#rejectsChildSuiteScript	PASS 1
+test.methodselectors.ScriptSelectionTest#rejectsScriptAfterClassSelector	PASS 1
+test.methodselectors.ScriptSelectionTest#rejectsSuiteLevelScript	PASS 1
+test.methodselectors.ScriptSelectionTest#scriptSelectionRequiresOptIn	PASS 7
 test.methodselectors.ScriptTest#onlyGroup1	PASS 2
 test.multiple.TestMultiple#multiple	PASS 1
 test.multiplelisteners.TestMaker#run	PASS 1
