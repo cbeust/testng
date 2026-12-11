@@ -74,7 +74,9 @@ public @interface Test {
   /**
    * The maximum number of milliseconds that the total number of invocations on this test method
    * should take. This annotation will be ignored if the attribute invocationCount is not specified
-   * on this method. If it hasn't returned after this time, it will be marked as a FAIL.
+   * on this method. If it hasn't returned after this time, it will be marked as a FAIL. When {@code
+   * threadPoolSize} is set, each invocation runs on a thread of the pool and must finish within
+   * this time on its own.
    *
    * @return the value (default 0)
    */

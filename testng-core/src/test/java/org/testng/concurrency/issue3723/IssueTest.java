@@ -10,6 +10,7 @@ import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.concurrency.samples.issue3723.InvocationTimeOutContractSample;
 import org.testng.concurrency.samples.issue3723.PooledInvocationTimeOutSample;
 import org.testng.concurrency.samples.issue3723.PooledMissingGroupSample;
 import org.testng.concurrency.samples.issue3723.PooledSettingsSample;
@@ -63,6 +64,32 @@ public class IssueTest extends SimpleBaseTest {
         .hasSize(2)
         .allSatisfy(
             result -> assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class));
+  }
+
+  /**
+   * With a {@code threadPoolSize}, each invocation has the invocationTimeOut on its own. Four
+   * invocations of 600 ms on two threads take 1200 ms, more than the invocationTimeOut of 1000 ms,
+   * and all four pass. Without a thread pool, the invocations share the invocationTimeOut and give
+   * one failed result.
+   */
+  @Test(description = "GITHUB-3723")
+  public void onlyPooledInvocationsHaveTheInvocationTimeOutEach() {
+    TestNG testng = create(InvocationTimeOutContractSample.class);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+
+    assertThat(listener.getSkippedTests()).isEmpty();
+    assertThat(listener.getPassedTests())
+        .hasSize(4)
+        .allSatisfy(result -> assertThat(result.getMethod().getMethodName()).isEqualTo("pooled"));
+    assertThat(listener.getFailedTests())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getMethod().getMethodName()).isEqualTo("notPooled");
+              assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
+            });
   }
 
   /** Records the settings that the method of each successful result reports. */
