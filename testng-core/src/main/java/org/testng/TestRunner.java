@@ -48,6 +48,7 @@ import org.testng.internal.ParameterResolverHolder;
 import org.testng.internal.ResultMap;
 import org.testng.internal.RunInfo;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.ScriptSelectorFactory;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestMethodComparator;
 import org.testng.internal.TestMethodContainer;
@@ -568,7 +569,8 @@ public class TestRunner
     // Groups
     m_xmlMethodSelector.setIncludedGroups(createGroups(m_xmlTest.getIncludedGroups()));
     m_xmlMethodSelector.setExcludedGroups(createGroups(m_xmlTest.getExcludedGroups()));
-    m_xmlMethodSelector.setScript(m_xmlTest.getScript());
+    m_xmlMethodSelector.setScript(
+        m_xmlTest.getScript(), m_configuration.isScriptSelectionEnabled());
 
     // Whether the group rules also apply to a method that an <include> names
     m_xmlMethodSelector.setOverrideIncludedMethods(m_configuration.getOverrideIncludedMethods());
@@ -601,9 +603,7 @@ public class TestRunner
       IConfiguration configuration, List<org.testng.xml.XmlMethodSelector> selectors) {
     if (!configuration.isScriptSelectionEnabled()
         && selectors.stream().anyMatch(selector -> selector.getScript() != null)) {
-      throw new TestNGException(
-          "Script-based method selection is disabled. Set the testng.script.selection.enabled"
-              + " system property to true or call TestNG.setScriptSelectionEnabled(true).");
+      ScriptSelectorFactory.checkEnabled(false);
     }
   }
 

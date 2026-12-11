@@ -129,8 +129,14 @@ public interface IConfiguration {
 
   /** Returns whether script-based method selection is enabled. */
   default boolean isScriptSelectionEnabled() {
-    return Boolean.getBoolean("testng.script.selection.enabled");
+    return RuntimeBehavior.isScriptSelectionEnabled();
   }
+
+  /** Captures the script selection setting for an execution. */
+  default void beginScriptSelection() {}
+
+  /** Releases the script selection setting after an execution. */
+  default void endScriptSelection() {}
 
   /** Sets whether script-based method selection is enabled. */
   default void setScriptSelectionEnabled(boolean enabled) {

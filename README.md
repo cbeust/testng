@@ -22,6 +22,8 @@ error unless the runner enables them. For example, this suite selects methods in
 </method-selectors>
 ```
 
+Enabling scripts does not sandbox them. Enable this feature only for trusted suite definitions.
+
 Add a compatible script engine, such as BeanShell, to the test runtime classpath. For a direct JVM
 or command-line run, enable the feature in the JVM that runs TestNG:
 
@@ -49,8 +51,9 @@ tasks.withType<Test>().configureEach {
 
 Programmatic runners can call `testng.setScriptSelectionEnabled(true)` or
 `testng.setScriptSelectionEnabled(false)`. This setting applies to that `TestNG` instance and
-overrides the JVM property. Without an API setting, TestNG reads the property when it initializes
-each test. The property applies to all instances in that JVM that do not override it.
+overrides the JVM property. Without an API setting, TestNG reads the property at the start of each
+execution. Changes to the property during an execution do not affect that execution.
+The property applies to all instances in that JVM that do not override it.
 Class-based method selectors and suites without scripts do not need this setting.
 If TestNG writes a failed-suite XML file with a script, enable script selection when you rerun it.
 

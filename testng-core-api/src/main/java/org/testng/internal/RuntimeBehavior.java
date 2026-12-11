@@ -25,8 +25,14 @@ public final class RuntimeBehavior {
   public static final String FAVOR_CUSTOM_THREAD_POOL_EXECUTOR =
       "testng.favor.custom.thread-pool.executor";
   public static final String INTERN_REFLECTIVE_MEMBERS = "testng.reflection.intern";
+  public static final String SCRIPT_SELECTION_ENABLED = "testng.script.selection.enabled";
 
   private RuntimeBehavior() {}
+
+  /** Returns whether the system property enables script-based method selection. */
+  public static boolean isScriptSelectionEnabled() {
+    return Boolean.getBoolean(SCRIPT_SELECTION_ENABLED);
+  }
 
   /**
    * @return - <code>true</code> (the default) when {@link org.testng.internal.ConstructorOrMethod}

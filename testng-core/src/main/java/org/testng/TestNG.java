@@ -1208,6 +1208,7 @@ public class TestNG {
   private boolean m_generateResultsPerSuite = false;
 
   private IConfiguration m_configuration;
+  private boolean m_running;
 
   /**
    * Sets the verbose level. It overrides the level in the suite files.
@@ -1506,6 +1507,8 @@ public class TestNG {
    */
   public void run() {
     runFailed = false;
+    m_configuration.beginScriptSelection();
+    m_running = true;
     try {
       initializeEverything();
       sanityCheck();
@@ -1546,6 +1549,9 @@ public class TestNG {
       runFailed = true;
       exitCode = ExitCode.newExitCodeRepresentingFailure();
       throw cause;
+    } finally {
+      m_running = false;
+      m_configuration.endScriptSelection();
     }
   }
 
@@ -1642,6 +1648,20 @@ public class TestNG {
    *     text, and returns an empty list.
    */
   public List<ISuite> runSuitesLocally() {
+    boolean ownSnapshot = !m_running;
+    if (ownSnapshot) {
+      m_configuration.beginScriptSelection();
+    }
+    try {
+      return runSuitesLocallyWithSnapshot();
+    } finally {
+      if (ownSnapshot) {
+        m_configuration.endScriptSelection();
+      }
+    }
+  }
+
+  private List<ISuite> runSuitesLocallyWithSnapshot() {
     if (m_suites.isEmpty()) {
       error("No test suite found. Nothing to run");
       usage();
