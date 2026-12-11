@@ -392,6 +392,16 @@ org.testng.dependent.DependentTest#testConfigDependenciesHappyCase	PASS 1
 org.testng.dependent.DependentTest#testDownstreamDependencyRetrieval	PASS 4
 org.testng.dependent.DependentTest#testMethodDependencyAmidstInheritance	PASS 1
 org.testng.dependent.DependentTest#testUpstreamDependencyRetrieval	PASS 4
+org.testng.dependent.DependsOnMethodsPatternTest#methodThatDependsOnAPatternCanHaveDependants	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#patternAfterTheNameOfASuperclassNamesTheOverride	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#patternNamesTheMethodsThatTheTestClassInherits	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#patternOfAConfigurationMethodNamesOnlyTheConfigurationMethodsThatItMatches	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#patternThatMatchesNoMethodIsANonexistentMethod	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#patternWithADotNamesOnlyTheMethodsThatItMatches	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#valueForANestedSuperclassNamesTheOverrideOfTheNestedSubclass	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#valueForAnotherClassDoesNotNameAMethodThatTheTestClassInherits	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#valueForTheTestClassNamesAMethodThatItInherits	PASS 1
+org.testng.dependent.DependsOnMethodsPatternTest#valueNamesTheSameMethodsWithAndWithoutAGroupFilter	PASS 13
 org.testng.dependent.DependsOnMethodsWithSharedNamesTest#eachChainRunsInItsOwnOrder	PASS 1
 org.testng.dependent.DependsOnMethodsWithSharedNamesTest#sameNameFDependsOnItsOwnClassOnly	PASS 1
 org.testng.dependent.DependsOnProtectedMethodTest#verifyBeforeInvocations	PASS 1
@@ -618,6 +628,7 @@ org.testng.internal.GroupsHelperTest#testCreateGroupsWithMetaGroups	PASS 2
 org.testng.internal.GroupsHelperTest#testCreateGroupsWithoutMetaGroups	PASS 1
 org.testng.internal.KeyAwareAutoCloseableLockTest#ensureLockIsReEntrant	PASS 1
 org.testng.internal.MethodHelperTest#findDependedUponMethods	PASS 1
+org.testng.internal.MethodHelperTest#qualifiedMethodNameIsJavaIdentifiersJoinedByDots	PASS 1
 org.testng.internal.MethodInstanceTest#byXmlOrderFollowsTheRulesOfComparator	PASS 8
 org.testng.internal.MethodSortingTest#aMethodIsTiedWithItself	PASS 1
 org.testng.internal.MethodSortingTest#instancesOfTheSameMethodAreOrderedByTheirIdentity	PASS 1
@@ -645,6 +656,9 @@ org.testng.internal.UtilsTest#createEmptyStringWhenJoiningEmptyListWithJoin	PASS
 org.testng.internal.UtilsTest#createEmptyStringWhenJoiningEmptyListWithJoinStrings	PASS 1
 org.testng.internal.UtilsTest#escapeUnicode	PASS 1
 org.testng.internal.UtilsTest#joinTwoStringsWithJoinStrings	PASS 1
+org.testng.internal.UtilsTest#shortStackTraceDecidesByTheClassOfAFrame	PASS 1
+org.testng.internal.UtilsTest#shortStackTraceKeepsTheFramesOfOtherPackagesThatMentionReflect	PASS 1
+org.testng.internal.UtilsTest#shortStackTraceKeepsTheMessageAndTheCauses	PASS 1
 org.testng.internal.UtilsTest#splitCommaSeparatedTrimsEveryPieceAndDropsTheEmptyOnes	PASS 1
 org.testng.internal.UtilsTest#splitOnLiteralDoesNotReadTheSeparatorAsAPattern	PASS 1
 org.testng.internal.UtilsTest#splitOnLiteralMatchesStringSplit	PASS 9
@@ -1125,6 +1139,9 @@ org.testng.reporters.FileStringBufferTest#appendingAfterAFailedSpillIsSilent	PAS
 org.testng.reporters.FileStringBufferTest#appendingNothingIsRejectedByName	PASS 1
 org.testng.reporters.FileStringBufferTest#contentStaysInMemoryUntilItActuallySpills	PASS 1
 org.testng.reporters.FileStringBufferTest#foldingAnInMemoryBufferDoesNotForceADirectSpill	PASS 3
+org.testng.reporters.JUnitReportFailureMessageTest#junitReportReporterKeepsTheLineBreaksOfTheFailureMessage	PASS 1
+org.testng.reporters.JUnitReportTimeTest#junitReportReporterWritesTheTimesWithAsciiDigits	PASS 3
+org.testng.reporters.JUnitReportTimeTest$PassingSample#ok	PASS 1
 org.testng.reporters.JUnitReportTimestampTest#formattedTimeUsesTheConfiguredTimezoneRatherThanGmt	PASS 1
 org.testng.reporters.JUnitReportTimestampTest#junitReportReporterWritesATimezoneAwareTimestamp	PASS 1
 org.testng.reporters.JUnitReportTimestampTest$PassingSample#ok	PASS 1
@@ -1257,6 +1274,7 @@ org.testng.xml.XmlPrologueTest#aSchemaDeclarationIsNotADoctype	PASS 1
 org.testng.xml.XmlPrologueTest#anUnterminatedPrologueIsNotADoctype	PASS 1
 org.testng.xml.XmlPrologueTest#theDoctypeIsFoundOnlyWhereItIsDeclared	PASS 9
 org.testng.xml.XmlPrologueTest#theExternalSubsetIsNotFetched	PASS 1
+org.testng.xml.XmlRoundTripTest#aParameterValueKeepsItsTabsAndLineBreaks	PASS 1
 org.testng.xml.XmlRoundTripTest#serializedSuiteIsAFixedPoint	PASS 104
 org.testng.xml.XmlRoundTripTest#serializedSuiteIsAcceptedInStrictMode	PASS 104
 org.testng.xml.XmlRoundTripTest#suiteContentSurvivesTheRoundTrip	PASS 104
@@ -1427,6 +1445,7 @@ test.configurationfailurepolicy.FailurePolicyTest#ensureFailurePolicyCanBeOverri
 test.configurationfailurepolicy.FailurePolicyTest#ensureFailurePolicyCanBeOverriddenWithBeforeMethodAnnotation	PASS 1
 test.configurationfailurepolicy.issue2731.IssueTest#configFailureDecidesTheFateOfTheTestMethod	PASS 8
 test.custom.CustomAttributeTest#ensureCustomAttributesAreAvailable	PASS 1
+test.custom.CustomAttributeTest#ensureCustomAttributesAreAvailableToEachPooledInvocation	PASS 1
 test.custom.CustomAttributeTest#ensureCustomAttributesCanBeAlteredViaAnnotationTransformer	PASS 1
 test.dataprovider.DataProviderTest#allMethodsShouldBeInvoked	PASS 1
 test.dataprovider.DataProviderTest#booleanTest	PASS 1
@@ -1887,6 +1906,8 @@ test.xml.XMLStringBufferTest#addCDATAStripsControlCharactersExceptLineBreaks	PAS
 test.xml.XMLStringBufferTest#addCDATAWritesATabBeforeATrailingTerminatorOnce	PASS 1
 test.xml.XMLStringBufferTest#addCDATAWritesTheTextBeforeATrailingTerminatorOnce	PASS 1
 test.xml.XMLStringBufferTest#addCDATAWritesTheWordNullForANull	PASS 1
+test.xml.XMLStringBufferTest#attributeValuesKeepTheirTabsAndLineBreaks	PASS 1
+test.xml.XMLStringBufferTest#escapeWritesTabsAndLineBreaksAsCharacterReferences	PASS 1
 test.xml.XMLStringBufferTest#testMethod	PASS 1
 test.xml.XmlVerifyTest#handleInvalidSuites	PASS 1
 test.xml.XmlVerifyTest#preserverOrderAttribute	PASS 1
