@@ -21,8 +21,8 @@ import org.testng.TestNGException;
 /**
  * Maps report names to path components without changing the names shown in reports.
  *
- * <p>The configured output root may resolve through symbolic links. Derived report directories must
- * not be symbolic links or other special files when TestNG checks them. A concurrent filesystem
+ * <p>The configured output root may resolve through symbolic links. TestNG rejects symbolic links,
+ * junctions, and other special entries as derived report directories. A concurrent filesystem
  * change can still redirect a later write.
  *
  * <p>Equal names share a path. Case variants can also share a path on case-insensitive filesystems.
@@ -60,7 +60,12 @@ public final class ReportPathResolver {
     }
   }
 
-  /** Resolves a logical directory name under a configured output directory. */
+  /**
+   * Resolves a logical directory name under a configured output directory.
+   *
+   * <p>This method validates the physical target but preserves the configured path spelling in the
+   * returned path. A relative output directory therefore stays relative.
+   */
   public static Path directory(@Nullable String outputDirectory, String logicalName) {
     String rootName = Objects.requireNonNull(outputDirectory, "report output directory");
     Path root = canonicalRoot(rootName);
@@ -90,6 +95,7 @@ public final class ReportPathResolver {
       if (attributes.isSymbolicLink()) {
         throw new TestNGException("Report directory is a symbolic link: " + directory);
       }
+      // Windows junctions may be reported as both directories and other file types.
       if (attributes.isOther() || !attributes.isDirectory()) {
         throw new TestNGException("Report directory is not a directory: " + directory);
       }
