@@ -1,12 +1,14 @@
 package org.testng.reporters;
 
 import java.io.File;
+import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -186,17 +188,25 @@ public abstract class AbstractXmlReporter
   protected static void setDurationAttributes(
       XMLReporterConfig config, Properties attributes, Instant minStart, Instant maxEnd) {
 
-    String startTime =
-        TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
-            minStart.toEpochMilli(), config.getTimestampFormat());
-    String endTime =
-        TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
-            maxEnd.toEpochMilli(), config.getTimestampFormat());
+    String startTime = formatTimestamp(minStart.toEpochMilli(), config.getTimestampFormat());
+    String endTime = formatTimestamp(maxEnd.toEpochMilli(), config.getTimestampFormat());
     long duration = Duration.between(minStart, maxEnd).toMillis();
 
     attributes.setProperty(XMLReporterConfig.ATTR_STARTED_AT, startTime);
     attributes.setProperty(XMLReporterConfig.ATTR_FINISHED_AT, endTime);
     attributes.setProperty(XMLReporterConfig.ATTR_DURATION_MS, Long.toString(duration));
+  }
+
+  /**
+   * Uses the English locale for the default XML pattern. Custom patterns keep the user's locale.
+   */
+  static String formatTimestamp(long millis, String pattern) {
+    if (!XMLReporterConfig.FMT_DEFAULT.equals(pattern)) {
+      return TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(millis, pattern);
+    }
+    SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ENGLISH);
+    format.setTimeZone(org.testng.internal.RuntimeBehavior.getTimeZone());
+    return format.format(millis);
   }
 
   protected final Properties writeSummaryCount(Count count) {

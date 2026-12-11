@@ -25,7 +25,6 @@ import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ParameterValue;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.util.Strings;
-import org.testng.util.TimeUtils;
 
 /**
  * Utility writing an ISuiteResult to an XMLStringBuffer. Depending on the settings in the <code>
@@ -210,11 +209,10 @@ public class XMLSuiteResultWriter {
     attributes.setProperty(XMLReporterConfig.ATTR_METHOD_SIG, removeClassName(method.toString()));
 
     String startTime =
-        TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
+        AbstractXmlReporter.formatTimestamp(
             testResult.getStartMillis(), config.getTimestampFormat());
     String endTime =
-        TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
-            testResult.getEndMillis(), config.getTimestampFormat());
+        AbstractXmlReporter.formatTimestamp(testResult.getEndMillis(), config.getTimestampFormat());
     attributes.setProperty(XMLReporterConfig.ATTR_STARTED_AT, startTime);
     attributes.setProperty(XMLReporterConfig.ATTR_FINISHED_AT, endTime);
     long duration = testResult.getEndMillis() - testResult.getStartMillis();

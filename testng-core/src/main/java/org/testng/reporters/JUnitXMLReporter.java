@@ -20,7 +20,6 @@ import org.testng.internal.IResultListener2;
 import org.testng.internal.Utils;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
-import org.testng.util.TimeUtils;
 
 /**
  * A JUnit XML report generator (replacing the original JUnitXMLReporter that was based on XML
@@ -156,7 +155,7 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   static String formattedTime() {
-    return TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
+    return AbstractXmlReporter.formatTimestamp(
         System.currentTimeMillis(), XMLReporterConfig.FMT_DEFAULT);
   }
 
