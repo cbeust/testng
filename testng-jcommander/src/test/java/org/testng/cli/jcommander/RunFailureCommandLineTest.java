@@ -207,15 +207,17 @@ public class RunFailureCommandLineTest {
                 + "</method-selector></method-selectors><test name=\"Test\"><classes><class name=\""
                 + RunFailureSamples.SimpleTest.class.getName()
                 + "\"/></classes></test></suite>");
-    Output refused = forkCli(scripted);
-    assertThat(refused.status).as("CLI output:%n%s", refused.stdout).isEqualTo(1);
+    TestHelper.ForkResult refused = forkCli(scripted);
+    assertThat(refused.exitStatus)
+        .as("CLI output:%n%s%n%s", refused.stdout, refused.stderr)
+        .isEqualTo(1);
     assertThat(refused.stdout + refused.stderr)
         .contains("Script-based method selection is disabled")
         .contains("testng.script.selection.enabled");
-    Output success = forkCli(valid);
-    assertThat(success.status).as("CLI output:%n%s", success.stdout).isZero();
-    Output invalid = forkCli("-not-a-valid-option");
-    assertThat(invalid.status).as("CLI output:%n%s", invalid.stdout).isEqualTo(1);
+    TestHelper.ForkResult success = forkCli(valid);
+    assertThat(success.exitStatus).as("CLI output:%n%s", success.stdout).isZero();
+    TestHelper.ForkResult invalid = forkCli("-not-a-valid-option");
+    assertThat(invalid.exitStatus).as("CLI output:%n%s", invalid.stdout).isEqualTo(1);
     assertThat(invalid.stdout + invalid.stderr).contains("-not-a-valid-option");
   }
 
