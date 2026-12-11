@@ -22,6 +22,22 @@ public class CustomAttributeTest extends SimpleBaseTest {
     runTest(new CustomAttributesTransformer(), "sorrow", Arrays.asList("Coffee", "Tea"));
   }
 
+  @Test(description = "GITHUB-3704")
+  public void ensureCustomAttributesAreAvailableToEachPooledInvocation() {
+    TestNG testng = create(PooledTestClassSample.class);
+    CustomAttributesListener listener = new CustomAttributesListener();
+    testng.addListener(listener);
+    testng.run();
+    assertThat(listener.getAttributesOfSuccessfulInvocations())
+        .hasSize(3)
+        .allSatisfy(
+            attributes -> {
+              assertThat(attributes).hasSize(1);
+              assertThat(attributes[0].name()).isEqualTo("owner");
+              assertThat(attributes[0].values()).containsExactly("qa");
+            });
+  }
+
   private static void runTest(IAnnotationTransformer transformer, String key, List<String> values) {
     TestNG testng = create(TestClassSample.class);
     CustomAttributesListener listener = new CustomAttributesListener();
