@@ -2151,6 +2151,8 @@ public class TestNG {
    * Enables or disables script-based method selection for this TestNG instance.
    *
    * <p>This setting overrides the {@code testng.script.selection.enabled} system property.
+   * TestNG captures the effective setting at the start of each execution. Changes made after an
+   * execution starts take effect on the next execution.
    *
    * @param enabled whether script-based method selection is enabled.
    */

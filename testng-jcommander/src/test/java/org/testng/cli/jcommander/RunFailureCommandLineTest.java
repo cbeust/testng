@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -15,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNG;
@@ -212,49 +210,22 @@ public class RunFailureCommandLineTest {
                 + "\"/></classes></test></suite>");
     Output refused = forkCli(scripted);
     assertThat(refused.status).as("CLI output:%n%s", refused.stdout).isEqualTo(1);
-    assertThat(refused.stdout)
+    assertThat(refused.stdout + refused.stderr)
         .contains("Script-based method selection is disabled")
         .contains("testng.script.selection.enabled");
     Output success = forkCli(valid);
     assertThat(success.status).as("CLI output:%n%s", success.stdout).isZero();
     Output invalid = forkCli("-not-a-valid-option");
     assertThat(invalid.status).as("CLI output:%n%s", invalid.stdout).isEqualTo(1);
-    assertThat(invalid.stdout).contains("-not-a-valid-option");
+    assertThat(invalid.stdout + invalid.stderr).contains("-not-a-valid-option");
   }
 
-  private static Output forkCli(String argument) throws IOException, InterruptedException {
-    Path output = Files.createTempFile("testng-cli-output", ".log");
-    Process process = null;
-    try {
-      process =
-          new ProcessBuilder(
-                  System.getProperty("java.home")
-                      + File.separator
-                      + "bin"
-                      + File.separator
-                      + "java",
-                  "-Dtestng.script.selection.enabled=false",
-                  "-cp",
-                  System.getProperty("java.class.path"),
-                  JCommanderCliRunner.class.getName(),
-                  "-usedefaultlisteners",
-                  "false",
-                  "-verbose",
-                  "0",
-                  argument)
-              .redirectErrorStream(true)
-              .redirectOutput(output.toFile())
-              .start();
-      if (!process.waitFor(2, TimeUnit.MINUTES)) {
-        throw new AssertionError("The forked CLI did not finish within 2 minutes");
-      }
-      return new Output(process.exitValue(), Files.readString(output), "");
-    } finally {
-      if (process != null) {
-        process.destroyForcibly().waitFor();
-      }
-      Files.deleteIfExists(output);
-    }
+  private static TestHelper.ForkResult forkCli(String argument)
+      throws IOException, InterruptedException {
+    return TestHelper.runTestNG(
+        JCommanderCliRunner.class,
+        Collections.singletonList("-Dtestng.script.selection.enabled=false"),
+        Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", argument));
   }
 
   @Test
