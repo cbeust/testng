@@ -323,7 +323,7 @@ org.testng.configuration.issue3539.IssueTest$PooledWrappedFactory#test	PASS 4
 org.testng.configuration.test111.Test1#test	PASS 1
 org.testng.configuration.test111.Test1#testAbstract	PASS 1
 org.testng.configuration.testng195.AfterMethodTest#testContextShouldBeInitialized	PASS 1
-org.testng.dataprovider.DynamicDataProviderLoadingTest#comparePerformanceAgainstCsvFiles	SKIP 1
+org.testng.dataprovider.DynamicDataProviderLoadingTest#comparePerformanceAgainstCsvFiles	PASS 1
 org.testng.dataprovider.EmptyDataProviderTest#aDataProviderThatRunsOutOfRowsKeepsTheResultsOfTheInvocationsThatGotSome	PASS 1
 org.testng.dataprovider.EmptyDataProviderTest#aDataProviderThrowingFromHasNextFailsTheMethodRatherThanTheRun	PASS 1
 org.testng.dataprovider.EmptyDataProviderTest#aDataProviderThrowingFromHasNextIsStillClosedWhenTheMethodIsAlreadySkipped	PASS 1
