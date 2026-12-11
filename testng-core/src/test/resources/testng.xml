@@ -528,6 +528,7 @@
       <class name="org.testng.invocationcount.CancelledInvocationReportingTest" />
       <class name="org.testng.invocationcount.FailedInvocationCountTest" />
       <class name="org.testng.invocationcount.FirstAndLastTimeTest" />
+      <class name="org.testng.invocationcount.TimedInvocationCountTest" />
     </classes>
   </test>
 

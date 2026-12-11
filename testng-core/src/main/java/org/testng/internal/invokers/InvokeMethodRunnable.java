@@ -80,20 +80,21 @@ public class InvokeMethodRunnable implements Callable<Boolean> {
   @Override
   public Boolean call() throws Exception {
     m_executionStartMillis = System.currentTimeMillis();
+    // TestInvoker counts this call once when it has the result, on time or not, as it counts an
+    // invocation without a time-out. Counting it here too made every timed invocation count twice.
     boolean flag = true;
-    try {
-      if (m_method.getInvocationTimeOut() > 0) {
-        for (int i = 0; i < m_method.getInvocationCount(); i++) {
-          flag = flag && runOne();
+    if (m_method.getInvocationTimeOut() > 0) {
+      // All the invocations run in this one call, so each invocation after the first counts here.
+      for (int i = 0; flag && i < m_method.getInvocationCount(); i++) {
+        if (i > 0) {
+          m_method.incrementCurrentInvocationCount();
         }
-      } else {
         flag = runOne();
       }
-      return flag;
-    } finally {
-      // Ensure method increment happens always, even if there's an exception
-      m_method.incrementCurrentInvocationCount();
+    } else {
+      flag = runOne();
     }
+    return flag;
   }
 
   public static class TestNGRuntimeException extends RuntimeException {
