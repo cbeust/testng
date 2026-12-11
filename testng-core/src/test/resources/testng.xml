@@ -173,6 +173,7 @@
       <class name="org.testng.reporters.VerboseReporterTest"/>
       <class name="test.reports.UniqueReporterInjectionTest"/>
       <class name="test.junitreports.JUnitReportsTest"/>
+      <class name="org.testng.reporters.JUnitReportFailureMessageTest"/>
       <class name="test.abstractmethods.AbstractTest" />
       <class name="test.override.OverrideTest" />
       <class name="org.testng.priority.PriorityTest" />

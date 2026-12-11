@@ -134,7 +134,10 @@ public final class XMLUtils {
   }
 
   /**
-   * Escapes the five characters that cannot appear literally in an XML attribute value.
+   * Escapes the five characters that cannot appear literally in an XML attribute value, and writes
+   * tab, line feed and carriage return as character references. A parser reads each of those three
+   * as a space when it finds it as is in an attribute value, so a value that spans lines would come
+   * back on one line.
    *
    * @param input the text to escape; must not be null. Until TestNG 7.13 a null input was answered
    *     with null, a contract no caller in TestNG ever used.
@@ -155,6 +158,12 @@ public final class XMLUtils {
         result.append("&#039;");
       } else if (character == '&') {
         result.append("&amp;");
+      } else if (character == '\t') {
+        result.append("&#9;");
+      } else if (character == '\n') {
+        result.append("&#10;");
+      } else if (character == '\r') {
+        result.append("&#13;");
       } else {
         result.append(character);
       }
