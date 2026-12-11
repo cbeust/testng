@@ -14,6 +14,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -91,11 +94,15 @@ public final class Utils {
     }
     final File file = new File(outDir, fileName);
     try {
-      if (!file.exists()) {
-        boolean ignored = file.createNewFile();
-      }
       try (final OutputStreamWriter w =
-          new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {
+          new OutputStreamWriter(
+              Files.newOutputStream(
+                  file.toPath(),
+                  StandardOpenOption.CREATE,
+                  StandardOpenOption.TRUNCATE_EXISTING,
+                  StandardOpenOption.WRITE,
+                  LinkOption.NOFOLLOW_LINKS),
+              StandardCharsets.UTF_8)) {
         if (prefix != null) {
           w.append(prefix);
         }

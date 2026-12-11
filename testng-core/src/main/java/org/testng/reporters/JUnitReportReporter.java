@@ -1,6 +1,5 @@
 package org.testng.reporters;
 
-import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.InetAddress;
@@ -30,6 +29,7 @@ import org.testng.collections.ListMultiMap;
 import org.testng.collections.Maps;
 import org.testng.collections.SetMultiMap;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
 public class JUnitReportReporter implements IReporter {
@@ -167,7 +167,8 @@ public class JUnitReportReporter implements IReporter {
 
       xsb.pop(XMLConstants.TESTSUITE);
 
-      String outputDirectory = defaultOutputDirectory + File.separator + "junitreports";
+      String outputDirectory =
+          ReportPathResolver.directory(defaultOutputDirectory, "junitreports").toString();
       Utils.writeUtf8File(outputDirectory, getFileName(cls), xsb.toXML());
     }
   }

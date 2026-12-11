@@ -19,6 +19,7 @@ import org.testng.ITestResult;
 import org.testng.Reporter;
 import org.testng.internal.Utils;
 import org.testng.internal.reporters.ParameterSnapshotReader;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.util.TimeUtils;
 
 /**
@@ -86,13 +87,20 @@ public abstract class AbstractXmlReporter
     File parentDir = suiteFile.getParentFile();
     boolean ignored = suiteFile.getParentFile().mkdirs();
     if (parentDir.exists() || suiteFile.getParentFile().exists()) {
-      Utils.writeUtf8File(parentDir.getAbsolutePath(), fileName(), xmlBuffer.toXML());
+      Utils.writeUtf8File(
+          parentDir.getAbsolutePath(), ReportPathResolver.component(fileName()), xmlBuffer.toXML());
     }
   }
 
   private File referenceSuite(XMLStringBuffer xmlBuffer, ISuite suite) {
-    String relativePath = suite.getName() + File.separatorChar + fileName();
-    File suiteFile = new File(config.getOutputDirectory(), relativePath);
+    String relativePath =
+        ReportPathResolver.component(suite.getName())
+            + "/"
+            + ReportPathResolver.component(fileName());
+    File suiteFile =
+        ReportPathResolver.directory(config.getOutputDirectory(), suite.getName())
+            .resolve(ReportPathResolver.component(fileName()))
+            .toFile();
     Properties attrs = new Properties();
     attrs.setProperty(XMLReporterConfig.ATTR_URL, relativePath);
     xmlBuffer.addEmptyElement(XMLReporterConfig.TAG_SUITE, attrs);

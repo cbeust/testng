@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Properties;
 import org.testng.ISuite;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
 /** The main entry for the XML generation operation */
@@ -31,6 +32,9 @@ public class XMLReporter extends AbstractXmlReporter {
     }
     rootBuffer.pop();
     Utils.writeUtf8File(
-        getConfig().getOutputDirectory(), fileName(), rootBuffer, null /* no prefix */);
+        getConfig().getOutputDirectory(),
+        ReportPathResolver.component(fileName()),
+        rootBuffer,
+        null /* no prefix */);
   }
 }
