@@ -132,12 +132,6 @@ public interface IConfiguration {
     return RuntimeBehavior.isScriptSelectionEnabled();
   }
 
-  /** Captures the script selection setting for an execution. */
-  default void beginScriptSelection() {}
-
-  /** Releases the script selection setting after an execution. */
-  default void endScriptSelection() {}
-
   /** Sets whether script-based method selection is enabled. */
   default void setScriptSelectionEnabled(boolean enabled) {
     throw new UnsupportedOperationException();

@@ -2,22 +2,15 @@ package test.methodselectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import javax.script.ScriptEngine;
-import javax.script.ScriptEngineFactory;
 import org.testng.IAlterSuiteListener;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
@@ -48,6 +41,26 @@ public class ScriptSelectionTest {
     };
   }
 
+  private static void runAndAssertPassed(TestNG testng, String method) {
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+    assertPassed(listener, method);
+  }
+
+  private static void assertPassed(TestListenerAdapter listener, String method) {
+    assertThat(listener.getPassedTests())
+        .extracting(result -> result.getName())
+        .containsExactly(method);
+  }
+
+  private static void assertScriptSelectionRejected(TestNG testng) {
+    assertThatThrownBy(testng::run)
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(PROPERTY)
+        .hasMessageContaining("setScriptSelectionEnabled(true)");
+  }
+
   @Test(dataProvider = "settings")
   public void scriptSelectionRequiresOptIn(String property, Boolean api, boolean enabled) {
     String previous = System.getProperty(PROPERTY);
@@ -58,17 +71,9 @@ public class ScriptSelectionTest {
         testng.setScriptSelectionEnabled(api);
       }
       if (enabled) {
-        TestListenerAdapter listener = new TestListenerAdapter();
-        testng.addListener(listener);
-        testng.run();
-        assertThat(listener.getPassedTests())
-            .extracting(result -> result.getName())
-            .containsExactly("test1");
+        runAndAssertPassed(testng, "test1");
       } else {
-        assertThatThrownBy(testng::run)
-            .isInstanceOf(TestNGException.class)
-            .hasMessageContaining(PROPERTY)
-            .hasMessageContaining("setScriptSelectionEnabled(true)");
+        assertScriptSelectionRejected(testng);
       }
     } finally {
       setProperty(previous);
@@ -83,10 +88,8 @@ public class ScriptSelectionTest {
       TestNG enabled = runner(true);
       TestNG disabled = runner(true);
       enabled.setScriptSelectionEnabled(true);
-      enabled.run();
-      assertThatThrownBy(disabled::run)
-          .isInstanceOf(TestNGException.class)
-          .hasMessageContaining(PROPERTY);
+      runAndAssertPassed(enabled, "test1");
+      assertScriptSelectionRejected(disabled);
     } finally {
       setProperty(previous);
     }
@@ -97,12 +100,7 @@ public class ScriptSelectionTest {
     TestNG testng = runner(false);
     testng.setScriptSelectionEnabled(false);
     testng.setGroups("test1");
-    TestListenerAdapter listener = new TestListenerAdapter();
-    testng.addListener(listener);
-    testng.run();
-    assertThat(listener.getPassedTests())
-        .extracting(result -> result.getName())
-        .containsExactly("test1");
+    runAndAssertPassed(testng, "test1");
   }
 
   @Test
@@ -110,12 +108,7 @@ public class ScriptSelectionTest {
     TestNG testng = runner(false);
     testng.setScriptSelectionEnabled(false);
     testng.addMethodSelector(Test2MethodSelector.class.getName(), -1);
-    TestListenerAdapter listener = new TestListenerAdapter();
-    testng.addListener(listener);
-    testng.run();
-    assertThat(listener.getPassedTests())
-        .extracting(result -> result.getName())
-        .containsExactly("test2");
+    runAndAssertPassed(testng, "test2");
   }
 
   @Test(dataProvider = "alteredScriptSettings")
@@ -127,13 +120,9 @@ public class ScriptSelectionTest {
     testng.addListener(listener);
     if (enabled) {
       testng.run();
-      assertThat(listener.getPassedTests())
-          .extracting(result -> result.getName())
-          .containsExactly("test1");
+      assertPassed(listener, "test1");
     } else {
-      assertThatThrownBy(testng::run)
-          .isInstanceOf(TestNGException.class)
-          .hasMessageContaining(PROPERTY);
+      assertScriptSelectionRejected(testng);
       assertThat(listener.getPassedTests()).isEmpty();
     }
   }
@@ -151,9 +140,7 @@ public class ScriptSelectionTest {
             }));
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
-    assertThatThrownBy(testng::run)
-        .isInstanceOf(TestNGException.class)
-        .hasMessageContaining(PROPERTY);
+    assertScriptSelectionRejected(testng);
     assertThat(listener.getPassedTests()).isEmpty();
   }
 
@@ -173,13 +160,9 @@ public class ScriptSelectionTest {
       testng.addListener(listener);
       if (enabled) {
         testng.run();
-        assertThat(listener.getPassedTests())
-            .extracting(result -> result.getName())
-            .containsExactly("test1");
+        assertPassed(listener, "test1");
       } else {
-        assertThatThrownBy(testng::run)
-            .isInstanceOf(TestNGException.class)
-            .hasMessageContaining(PROPERTY);
+        assertScriptSelectionRejected(testng);
       }
     } finally {
       setProperty(previous);
@@ -195,13 +178,9 @@ public class ScriptSelectionTest {
     testng.addListener(listener);
     if (enabled) {
       testng.run();
-      assertThat(listener.getPassedTests())
-          .extracting(result -> result.getName())
-          .containsExactly("test1");
+      assertPassed(listener, "test1");
     } else {
-      assertThatThrownBy(testng::run)
-          .isInstanceOf(TestNGException.class)
-          .hasMessageContaining(PROPERTY);
+      assertScriptSelectionRejected(testng);
     }
   }
 
@@ -211,142 +190,94 @@ public class ScriptSelectionTest {
     try {
       setProperty("false");
       TestNG testng = runner(true);
-      assertThatThrownBy(testng::run).isInstanceOf(TestNGException.class);
+      assertScriptSelectionRejected(testng);
       setProperty("true");
       TestListenerAdapter listener = new TestListenerAdapter();
       testng.addListener(listener);
       testng.run();
-      assertThat(listener.getPassedTests())
-          .extracting(result -> result.getName())
-          .containsExactly("test1");
+      assertPassed(listener, "test1");
     } finally {
       setProperty(previous);
+    }
+
+    String localPrevious = System.getProperty(PROPERTY);
+    try {
+      setProperty("false");
+      TestNG local = runner(true);
+      assertThatThrownBy(local::runSuitesLocally)
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining(PROPERTY);
+      setProperty("true");
+      TestListenerAdapter listener = new TestListenerAdapter();
+      local.addListener(listener);
+      local.runSuitesLocally();
+      assertPassed(listener, "test1");
+    } finally {
+      setProperty(localPrevious);
     }
   }
 
   @Test
-  public void disabledSelectionDoesNotInitializeAnEngine() throws Exception {
+  public void disabledSelectionDoesNotDiscoverAnEngine() throws IOException {
     String previous = System.getProperty(PROPERTY);
-    Field field = ScriptSelectorFactory.class.getDeclaredField("ENGINE_FACTORIES");
-    field.setAccessible(true);
-    @SuppressWarnings("unchecked")
-    Map<String, ScriptEngineFactory> factories = (Map<String, ScriptEngineFactory>) field.get(null);
-    String language = "testng-counting-engine";
     Thread thread = Thread.currentThread();
     ClassLoader original = thread.getContextClassLoader();
-    Path service = Files.createTempFile("testng-script-engine", ".service");
-    ScriptEngineFactory previousFactory = factories.remove(language);
+    AtomicInteger discoveries = new AtomicInteger();
     try {
-      Files.write(
-          service,
-          Collections.singletonList(CountingEngineFactory.class.getName()),
-          StandardCharsets.UTF_8);
-      URL serviceUrl = service.toUri().toURL();
       thread.setContextClassLoader(
           new ClassLoader(original) {
             @Override
             public Enumeration<URL> getResources(String name) throws IOException {
               if (name.equals("META-INF/services/javax.script.ScriptEngineFactory")) {
-                return Collections.enumeration(Collections.singletonList(serviceUrl));
+                discoveries.incrementAndGet();
               }
               return super.getResources(name);
             }
           });
       setProperty("false");
-      CountingEngineFactory.engines = 0;
       XmlScript script = script();
-      script.setLanguage(language);
+      script.setLanguage("testng-script-selection-probe");
       org.testng.internal.XmlMethodSelector selector = new org.testng.internal.XmlMethodSelector();
-      assertThatThrownBy(() -> selector.setScript(script)).isInstanceOf(TestNGException.class);
+      assertThatThrownBy(() -> selector.setScript(script))
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining(PROPERTY);
       assertThatThrownBy(() -> selector.setScript(script, false))
-          .isInstanceOf(TestNGException.class);
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining(PROPERTY);
       assertThatThrownBy(() -> ScriptSelectorFactory.getScriptSelector(script))
-          .isInstanceOf(TestNGException.class);
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining(PROPERTY);
       assertThatThrownBy(() -> ScriptSelectorFactory.getScriptSelector(script, false))
-          .isInstanceOf(TestNGException.class);
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining(PROPERTY);
       TestNG testng = runner(false);
       testng.setScriptSelectionEnabled(false);
       testng.addListener(alter(suites -> suites.get(0).getTests().get(0).setScript(script)));
-      assertThatThrownBy(testng::run).isInstanceOf(TestNGException.class);
-      assertThat(CountingEngineFactory.engines).isZero();
-      selector.setScript(script, true);
-      assertThat(CountingEngineFactory.engines).isEqualTo(1);
+      assertScriptSelectionRejected(testng);
+      assertThat(discoveries.get()).isZero();
+
+      assertThatThrownBy(() -> ScriptSelectorFactory.getScriptSelector(script, true))
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining("No engine found");
+      assertThat(discoveries.get()).isPositive();
     } finally {
-      if (previousFactory == null) {
-        factories.remove(language);
-      } else {
-        factories.put(language, previousFactory);
-      }
       thread.setContextClassLoader(original);
       setProperty(previous);
-      Files.deleteIfExists(service);
     }
-    assertThat(factories.get(language)).isSameAs(previousFactory);
   }
 
-  public static class CountingEngineFactory implements ScriptEngineFactory {
-    static int engines;
-
-    @Override
-    public String getEngineName() {
-      return "testng-counting-engine";
-    }
-
-    @Override
-    public String getEngineVersion() {
-      return "1";
-    }
-
-    @Override
-    public List<String> getExtensions() {
-      return Collections.emptyList();
-    }
-
-    @Override
-    public List<String> getMimeTypes() {
-      return Collections.emptyList();
-    }
-
-    @Override
-    public List<String> getNames() {
-      return Collections.singletonList(getEngineName());
-    }
-
-    @Override
-    public String getLanguageName() {
-      return getEngineName();
-    }
-
-    @Override
-    public String getLanguageVersion() {
-      return "1";
-    }
-
-    @Override
-    public Object getParameter(String key) {
-      return null;
-    }
-
-    @Override
-    public String getMethodCallSyntax(String obj, String method, String... args) {
-      return "";
-    }
-
-    @Override
-    public String getOutputStatement(String toDisplay) {
-      return "";
-    }
-
-    @Override
-    public String getProgram(String... statements) {
-      return "";
-    }
-
-    @Override
-    public ScriptEngine getScriptEngine() {
-      engines++;
-      return mock(ScriptEngine.class);
-    }
+  @Test
+  public void rejectsScriptWhenEngineIsAlreadyAvailable() {
+    XmlScript script = script();
+    script.setLanguage("beanshell");
+    assertThat(ScriptSelectorFactory.getScriptSelector(script, true)).isNotNull();
+    assertThatThrownBy(() -> ScriptSelectorFactory.getScriptSelector(script, false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(PROPERTY);
+    org.testng.internal.XmlMethodSelector selector = new org.testng.internal.XmlMethodSelector();
+    assertThatThrownBy(() -> selector.setScript(script, false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(PROPERTY);
   }
 
   @Test
@@ -369,9 +300,7 @@ public class ScriptSelectionTest {
       test.setMethodSelectors(Arrays.asList(classSelector, scriptSelector));
       TestNG testng = new TestNG(false);
       testng.setXmlSuites(Collections.singletonList(suite));
-      assertThatThrownBy(testng::run)
-          .isInstanceOf(TestNGException.class)
-          .hasMessageContaining(PROPERTY);
+      assertScriptSelectionRejected(testng);
     } finally {
       setProperty(previous);
     }
@@ -384,9 +313,7 @@ public class ScriptSelectionTest {
       setProperty(null);
       TestNG testng = new TestNG(false);
       testng.setTestSuites(Collections.singletonList("src/test/resources/xml/issue1668.xml"));
-      assertThatThrownBy(testng::run)
-          .isInstanceOf(TestNGException.class)
-          .hasMessageContaining(PROPERTY);
+      assertScriptSelectionRejected(testng);
     } finally {
       setProperty(previous);
     }
@@ -408,9 +335,7 @@ public class ScriptSelectionTest {
     TestNG testng = new TestNG(false);
     testng.setScriptSelectionEnabled(false);
     testng.setXmlSuites(Collections.singletonList(parent));
-    assertThatThrownBy(testng::run)
-        .isInstanceOf(TestNGException.class)
-        .hasMessageContaining(PROPERTY);
+    assertScriptSelectionRejected(testng);
   }
 
   private static TestNG runner(boolean scripted) {

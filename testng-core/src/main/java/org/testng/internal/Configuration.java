@@ -209,15 +209,17 @@ public class Configuration implements IConfiguration {
         : IConfiguration.super.isScriptSelectionEnabled();
   }
 
-  @Override
-  public void beginScriptSelection() {
+  public boolean beginScriptSelection() {
+    if (executionScriptSelectionEnabled != null) {
+      return false;
+    }
     executionScriptSelectionEnabled =
         scriptSelectionEnabled != null
             ? scriptSelectionEnabled
             : RuntimeBehavior.isScriptSelectionEnabled();
+    return true;
   }
 
-  @Override
   public void endScriptSelection() {
     executionScriptSelectionEnabled = null;
   }

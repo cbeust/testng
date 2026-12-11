@@ -1207,8 +1207,7 @@ public class TestNG {
   private @Nullable Boolean m_groupByInstances;
   private boolean m_generateResultsPerSuite = false;
 
-  private IConfiguration m_configuration;
-  private boolean m_running;
+  private Configuration m_configuration;
 
   /**
    * Sets the verbose level. It overrides the level in the suite files.
@@ -1507,9 +1506,9 @@ public class TestNG {
    */
   public void run() {
     runFailed = false;
-    m_configuration.beginScriptSelection();
-    m_running = true;
+    boolean ownScriptSelectionSnapshot = false;
     try {
+      ownScriptSelectionSnapshot = m_configuration.beginScriptSelection();
       initializeEverything();
       sanityCheck();
 
@@ -1550,8 +1549,9 @@ public class TestNG {
       exitCode = ExitCode.newExitCodeRepresentingFailure();
       throw cause;
     } finally {
-      m_running = false;
-      m_configuration.endScriptSelection();
+      if (ownScriptSelectionSnapshot) {
+        m_configuration.endScriptSelection();
+      }
     }
   }
 
@@ -1648,11 +1648,9 @@ public class TestNG {
    *     text, and returns an empty list.
    */
   public List<ISuite> runSuitesLocally() {
-    boolean ownSnapshot = !m_running;
-    if (ownSnapshot) {
-      m_configuration.beginScriptSelection();
-    }
+    boolean ownSnapshot = false;
     try {
+      ownSnapshot = m_configuration.beginScriptSelection();
       return runSuitesLocallyWithSnapshot();
     } finally {
       if (ownSnapshot) {
