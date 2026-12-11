@@ -9,6 +9,26 @@ import org.testng.annotations.Ignore;
 import org.testng.internal.Utils;
 import org.testng.internal.reflect.ReflectionHelper;
 
+/**
+ * An annotation transformer that applies {@code @Ignore}. It disables a {@code @Test} when one of
+ * these has {@code @Ignore}:
+ *
+ * <ul>
+ *   <li>The method.
+ *   <li>The class that declares the method. When the annotation is on a class, that class.
+ *   <li>The class in which TestNG found the annotation.
+ *   <li>A superclass of one of these two classes.
+ *   <li>The package of one of these two classes, or a parent package. The package of a superclass
+ *       does not count. The search for a parent package stops at a package in which Java has loaded
+ *       no class (GITHUB-3726).
+ * </ul>
+ *
+ * <p>Each search through a class and its superclasses stops at the nearest {@code @Ignore}. Each
+ * search through a package and its parent packages stops at the first one. For each {@code @Ignore}
+ * that a search finds and that has a value, the transformer adds the value to the front of the
+ * description. Two searches can find the same {@code @Ignore}, and then its value appears twice
+ * (GITHUB-3729). The transformer does not change a {@code @Test} that is already disabled.
+ */
 public class IgnoreListener implements IAnnotationTransformer {
 
   @Override
