@@ -298,21 +298,25 @@ internal fun findGroupFilteredClasses(rootSuiteFile: java.io.File, sourcesDir: j
         }
 
         val suiteHeaderAndFooter = TEST_BLOCK.replace(suiteText, "")
-        val suiteGroupFilter = parseGroupFilter(suiteHeaderAndFooter)
+        val suiteDefines = parseGroupDefinitions(suiteHeaderAndFooter)
+        val suiteGroupFilter = parseGroupFilter(suiteHeaderAndFooter, suiteDefines)
+        val resolveSource: (String) -> String? = { fqcn ->
+            val outerName = fqcn.substringBefore('$')
+            val file = sourcesDir.resolve(outerName.replace('.', '/') + ".java")
+            if (file.isFile) file.readText() else null
+        }
 
         TEST_BLOCK.findAll(suiteText).forEach { testMatch ->
             val blockText = testMatch.value
-            val testGroupFilter = parseGroupFilter(blockText)
+            val testDefines = suiteDefines + parseGroupDefinitions(blockText)
+            val testGroupFilter = parseGroupFilter(blockText, testDefines)
             val combinedFilter = suiteGroupFilter + testGroupFilter
 
             val classesInBlock = CLASS_ENTRY.findAll(blockText).map { it.groupValues[1] }.toSet()
             classesInBlock.forEach { className ->
-                val outerName = className.substringBefore('$')
-                val sourcePath = outerName.replace('.', '/') + ".java"
-                val sourceFile = sourcesDir.resolve(sourcePath)
-                if (!sourceFile.isFile) return@forEach
+                val sourceText = resolveSource(className) ?: return@forEach
                 val isFiltered = if (!combinedFilter.isEmpty) {
-                    isClassGroupFiltered(className, sourceFile.readText(), combinedFilter)
+                    isClassGroupFiltered(className, sourceText, combinedFilter, resolveSource)
                 } else {
                     false
                 }
@@ -352,12 +356,58 @@ internal data class GroupFilter(
         )
 }
 
-internal fun parseGroupFilter(xmlText: String): GroupFilter {
+internal data class GroupDefinition(
+    val includes: List<String> = emptyList(),
+    val excludes: List<String> = emptyList(),
+)
+
+internal fun parseGroupDefinitions(xmlText: String): Map<String, GroupDefinition> {
+    val groupsBlock = GROUPS_BLOCK.find(xmlText)?.groupValues?.get(1) ?: return emptyMap()
+    val defines = mutableMapOf<String, GroupDefinition>()
+    DEFINE_BLOCK.findAll(groupsBlock).forEach { match ->
+        val name = match.groupValues[1]
+        val body = match.groupValues[2]
+        val includes = INCLUDE_NAME.findAll(body).map { it.groupValues[1] }.toList()
+        val excludes = EXCLUDE_NAME.findAll(body).map { it.groupValues[1] }.toList()
+        defines[name] = GroupDefinition(includes, excludes)
+    }
+    return defines
+}
+
+internal fun parseGroupFilter(
+    xmlText: String,
+    inheritedDefines: Map<String, GroupDefinition> = emptyMap(),
+): GroupFilter {
     val groupsBlock = GROUPS_BLOCK.find(xmlText)?.groupValues?.get(1) ?: return GroupFilter()
     // Only <run> children are execution filters. <define> blocks name meta-groups, not filters.
     val runBlock = RUN_BLOCK.find(groupsBlock)?.groupValues?.get(1) ?: return GroupFilter()
-    val includes = INCLUDE_NAME.findAll(runBlock).map { Regex(asRegexp(it.groupValues[1])) }.toList()
-    val excludes = EXCLUDE_NAME.findAll(runBlock).map { Regex(asRegexp(it.groupValues[1])) }.toList()
+    val defines = inheritedDefines + parseGroupDefinitions(xmlText)
+    val includes = mutableListOf<Regex>()
+    val excludes = mutableListOf<Regex>()
+
+    fun expandInclude(name: String, visited: MutableSet<String>) {
+        val definition = defines[name]
+        if (definition != null) {
+            if (!visited.add(name)) return
+            definition.includes.forEach { expandInclude(it, visited) }
+            definition.excludes.forEach { excludes += Regex(asRegexp(it)) }
+        } else {
+            includes += Regex(asRegexp(name))
+        }
+    }
+
+    fun expandExclude(name: String, visited: MutableSet<String>) {
+        val definition = defines[name]
+        if (definition != null) {
+            if (!visited.add(name)) return
+            definition.includes.forEach { expandExclude(it, visited) }
+        } else {
+            excludes += Regex(asRegexp(name))
+        }
+    }
+
+    INCLUDE_NAME.findAll(runBlock).forEach { expandInclude(it.groupValues[1], mutableSetOf()) }
+    EXCLUDE_NAME.findAll(runBlock).forEach { expandExclude(it.groupValues[1], mutableSetOf()) }
     return GroupFilter(includes, excludes)
 }
 
@@ -371,8 +421,33 @@ internal fun asRegexp(xmlName: String): String {
 internal fun isClassGroupFiltered(
     className: String,
     sourceText: String,
-    filter: GroupFilter
+    filter: GroupFilter,
+    resolveSource: ((String) -> String?)? = null,
 ): Boolean {
+    val collected = collectMethodEffectiveGroups(className, sourceText, resolveSource, mutableSetOf())
+        ?: return false
+    val (methodGroupsList, ownClassGroups) = collected
+    if (methodGroupsList.isEmpty()) {
+        if (ownClassGroups.isNotEmpty()) {
+            return filter.isMethodExcluded(ownClassGroups)
+        }
+        return false
+    }
+    return methodGroupsList.all { filter.isMethodExcluded(it) }
+}
+
+private data class CollectedClassMethods(
+    val methodEffectiveGroups: List<Set<String>>,
+    val ownClassGroups: Set<String>,
+)
+
+private fun collectMethodEffectiveGroups(
+    className: String,
+    sourceText: String,
+    resolveSource: ((String) -> String?)?,
+    visited: MutableSet<String>,
+): CollectedClassMethods? {
+    if (!visited.add(className)) return null
     val cleanSource: String = sourceText
         .replace(Regex("""//.*$""", RegexOption.MULTILINE), "")
         .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
@@ -383,9 +458,22 @@ internal fun isClassGroupFiltered(
     val classGroups = if (classHeaderMatch != null) extractGroups(classHeaderMatch.groupValues[1]) else emptySet()
 
     val classIndex = cleanSource.indexOf("class $simpleName")
-    if (classIndex == -1) return false
+    if (classIndex == -1) return null
     val openBrace = cleanSource.indexOf('{', classIndex)
-    if (openBrace == -1) return false
+    if (openBrace == -1) return null
+
+    val classDeclHeader = cleanSource.substring(classIndex, openBrace)
+    val superRaw = EXTENDS_CLAUSE.find(classDeclHeader)?.groupValues?.get(1)
+    val inheritedMethods = if (superRaw != null && superRaw != "Object" && superRaw != "java.lang.Object") {
+        val resolver = resolveSource ?: return null
+        val (superFqcn, superSource) = resolveSuperclassSource(superRaw, className, cleanSource, sourceText, resolver)
+            ?: return null
+        val superCollected = collectMethodEffectiveGroups(superFqcn, superSource, resolver, visited)
+            ?: return null
+        superCollected.methodEffectiveGroups
+    } else {
+        emptyList()
+    }
 
     var braceCount = 1
     var curr = openBrace + 1
@@ -399,20 +487,53 @@ internal fun isClassGroupFiltered(
     val classBody = cleanSource.substring(openBrace + 1, if (braceCount == 0) curr - 1 else len)
     val directBody = stripNestedClasses(classBody)
 
-    val methodMatches = TEST_ANNOTATION.findAll(directBody).toList()
-    if (methodMatches.isEmpty()) {
-        if (classGroups.isNotEmpty()) {
-            return filter.isMethodExcluded(classGroups)
-        }
-        return false
-    }
-
-    return methodMatches.all { match ->
+    val ownMethods = TEST_ANNOTATION.findAll(directBody).map { match ->
         val inheritGroups = !INHERIT_GROUPS_FALSE.containsMatchIn(match.value)
         val methodGroups = extractGroups(match.value)
-        val effectiveGroups = if (inheritGroups) classGroups + methodGroups else methodGroups
-        filter.isMethodExcluded(effectiveGroups)
+        if (inheritGroups) classGroups + methodGroups else methodGroups
+    }.toList()
+
+    return CollectedClassMethods(ownMethods + inheritedMethods, classGroups)
+}
+
+private fun resolveSuperclassSource(
+    superRaw: String,
+    currentClassName: String,
+    cleanSource: String,
+    rawSource: String,
+    resolveSource: (String) -> String?,
+): Pair<String, String>? {
+    if (superRaw.contains('.')) {
+        resolveSource(superRaw)?.let { return superRaw to it }
     }
+    val pkg = PACKAGE_DECL.find(cleanSource)?.groupValues?.get(1)
+        ?: currentClassName.substringBeforeLast('.', "")
+    // Explicit import match
+    IMPORT_DECL.findAll(cleanSource).forEach { match ->
+        val imported = match.groupValues[1]
+        if (!imported.endsWith(".*") && imported.substringAfterLast('.') == superRaw) {
+            resolveSource(imported)?.let { return imported to it }
+        }
+    }
+    // Nested class in the same outer source file
+    if (Regex("""\bclass\s+$superRaw\b""").containsMatchIn(cleanSource)) {
+        val outer = currentClassName.substringBefore('$')
+        return "$outer$$superRaw" to rawSource
+    }
+    // Same package
+    if (pkg.isNotEmpty()) {
+        val samePkg = "$pkg.$superRaw"
+        resolveSource(samePkg)?.let { return samePkg to it }
+    }
+    // Wildcard imports
+    IMPORT_DECL.findAll(cleanSource).forEach { match ->
+        val imported = match.groupValues[1]
+        if (imported.endsWith(".*")) {
+            val candidate = imported.removeSuffix("*") + superRaw
+            resolveSource(candidate)?.let { return candidate to it }
+        }
+    }
+    return null
 }
 
 private fun stripNestedClasses(body: String): String {
@@ -468,12 +589,16 @@ private val TEST_BLOCK = Regex("""<test\b[^>]*>.*?</test>""", RegexOption.DOT_MA
 private val GROUPS_BLOCK = Regex("""<groups\b[^>]*>(.*?)</groups>""", RegexOption.DOT_MATCHES_ALL)
 // Captures content inside <run>...</run>, so <define> meta-group members are excluded.
 private val RUN_BLOCK = Regex("""<run\b[^>]*>(.*?)</run>""", RegexOption.DOT_MATCHES_ALL)
+private val DEFINE_BLOCK = Regex("""<define\s+name="([^"]+)"\s*>(.*?)</define>""", RegexOption.DOT_MATCHES_ALL)
 private val INCLUDE_NAME = Regex("""<include\s+name="([^"]+)"""")
 private val EXCLUDE_NAME = Regex("""<exclude\s+name="([^"]+)"""")
 private val TEST_ANNOTATION = Regex("""@Test\b\s*(?:\(([^)]*)\))?""", RegexOption.DOT_MATCHES_ALL)
 private val GROUPS_VALUE = Regex("""groups\s*=\s*(\{[^}]*\}|"[^"]*")""", RegexOption.DOT_MATCHES_ALL)
 private val QUOTED_STRING = Regex(""""([^"]+)"""")
 private val INHERIT_GROUPS_FALSE = Regex("""inheritGroups\s*=\s*false""")
+private val EXTENDS_CLAUSE = Regex("""\bextends\s+([\w.$]+)""")
+private val PACKAGE_DECL = Regex("""^\s*package\s+([\w.]+)\s*;""", RegexOption.MULTILINE)
+private val IMPORT_DECL = Regex("""^\s*import\s+(?!static\s)([\w.*]+)\s*;""", RegexOption.MULTILINE)
 
 
 /**

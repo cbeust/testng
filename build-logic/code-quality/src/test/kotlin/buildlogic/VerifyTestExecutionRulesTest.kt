@@ -470,6 +470,131 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
+    @Test(description = "meta-group include in <run> expands <define> members before classifying")
+    fun metaGroupIncludeExpandsDefinedMembers() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-meta-group").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="MetaGroup">
+                    <test name="T">
+                        <groups>
+                            <define name="evenodd">
+                                <include name="even"/>
+                                <include name="odd"/>
+                            </define>
+                            <run>
+                                <include name="evenodd"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.EvenTest"/>
+                            <class name="test.OtherTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("EvenTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class EvenTest {
+                    @Test(groups = "even")
+                    public void runsViaMetaGroup() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("OtherTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class OtherTest {
+                    @Test(groups = "other")
+                    public void excludedByMetaGroup() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.EvenTest")) {
+                "test.EvenTest must NOT be classified as group-filtered when <run> includes meta-group evenodd, got $filtered"
+            }
+            assert(filtered.contains("test.OtherTest")) {
+                "test.OtherTest should be classified as group-filtered, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test(description = "inherited @Test method from superclass prevents false group-filtered exemption")
+    fun inheritedActiveTestMethodPreventsGroupFilteredExemption() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-inherited-method").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="Inheritance">
+                    <test name="T">
+                        <groups>
+                            <run>
+                                <exclude name="broken"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.SubWithActiveBaseTest"/>
+                            <class name="test.SubWithMissingBaseTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("BaseActiveTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class BaseActiveTest {
+                    @Test(groups = "fast")
+                    public void inheritedActiveTest() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("SubWithActiveBaseTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class SubWithActiveBaseTest extends BaseActiveTest {
+                    @Test(groups = "broken")
+                    public void ownBrokenTest() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("SubWithMissingBaseTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class SubWithMissingBaseTest extends UnknownExternalBase {
+                    @Test(groups = "broken")
+                    public void ownBrokenTest() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.SubWithActiveBaseTest")) {
+                "test.SubWithActiveBaseTest must NOT be classified as group-filtered because it inherits an active @Test, got $filtered"
+            }
+            assert(!filtered.contains("test.SubWithMissingBaseTest")) {
+                "test.SubWithMissingBaseTest must NOT be classified as group-filtered when superclass is unresolvable, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     @Test(description = "suite-file traversal is supported when computing groupFilteredClasses")
     fun suiteFileTraversalIsSupportedByGroupFilteredClasses() {
         val tempDir = java.nio.file.Files.createTempDirectory("test-suite-file").toFile()
