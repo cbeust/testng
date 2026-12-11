@@ -187,8 +187,7 @@ public class TestNGMethod extends BaseTestMethod {
    * When the method has a test class, the copy gets a test class that wraps it, with copies of its
    * {@code @BeforeMethod} and {@code @AfterMethod} methods.
    *
-   * <p>The copy does not get all the settings. For example, it has no custom attributes
-   * (GITHUB-3704).
+   * <p>The copy gets its own array of the custom attributes; the attributes themselves are shared.
    *
    * @see org.testng.internal.BaseTestMethod#clone()
    */
@@ -231,6 +230,9 @@ public class TestNGMethod extends BaseTestMethod {
     clone.setSkipFailedInvocations(skipFailedInvocations());
     clone.setInvocationNumbers(getInvocationNumbers());
     clone.setPriority(getPriority());
+    // The constructor that made the clone does not read the @Test annotation, so copy them too.
+    // getAttributes() returns the array itself, so the copy gets an array of its own.
+    clone.m_attributes = getAttributes().clone();
 
     return clone;
   }
