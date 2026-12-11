@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -280,9 +281,8 @@ public class JUnitReportReporter implements IReporter {
   }
 
   private String formatTime(float time) {
-    DecimalFormatSymbols symbols = new DecimalFormatSymbols();
-    // JUnitReports wants points here, regardless of the locale
-    symbols.setDecimalSeparator('.');
+    // JUnitReports wants ASCII digits and a point here, regardless of the locale
+    DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.ROOT);
     DecimalFormat format = new DecimalFormat("#.###", symbols);
     format.setMinimumFractionDigits(3);
     return format.format(time / 1000.0f);
