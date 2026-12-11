@@ -197,6 +197,7 @@ failedTests
 failMessage
 failover
 failsafe
+failureCount
 failure_but_within_successPercentage
 failurePolicy
 fedInstance
@@ -402,6 +403,7 @@ serializer
 setParameters
 sha
 shas
+singleThreaded
 skipMessage
 skippedTests
 sl
@@ -424,6 +426,7 @@ suiteName
 suiteResult
 suiteRunner
 suiteRunners
+suiteState
 suiteXml
 superset
 supertypes?
