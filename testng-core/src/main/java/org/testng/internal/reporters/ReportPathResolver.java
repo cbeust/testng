@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
@@ -20,8 +22,8 @@ import org.testng.TestNGException;
  * Maps report names to path components without changing the names shown in reports.
  *
  * <p>The configured output root may resolve through symbolic links. Derived report directories must
- * not be symbolic links when TestNG checks them. A concurrent filesystem change can still redirect
- * a later write.
+ * not be symbolic links or other special files when TestNG checks them. A concurrent filesystem
+ * change can still redirect a later write.
  *
  * <p>Equal names share a path. Case variants can also share a path on case-insensitive filesystems.
  */
@@ -76,23 +78,30 @@ public final class ReportPathResolver {
         .resolve(component(logicalName));
   }
 
-  /** Rejects a derived report directory that is a link or a non-directory file. */
+  /** Rejects a derived report directory that is a link, special file, or non-directory file. */
   public static void validateDirectory(String directory) {
     validateDirectory(Paths.get(directory));
   }
 
   private static void validateDirectory(Path directory) {
-    if (Files.isSymbolicLink(directory)) {
-      throw new TestNGException("Report directory is a symbolic link: " + directory);
-    }
-    if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)
-        && !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-      throw new TestNGException("Report directory is not a directory: " + directory);
+    try {
+      BasicFileAttributes attributes =
+          Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (attributes.isSymbolicLink()) {
+        throw new TestNGException("Report directory is a symbolic link: " + directory);
+      }
+      if (attributes.isOther() || !attributes.isDirectory()) {
+        throw new TestNGException("Report directory is not a directory: " + directory);
+      }
+    } catch (NoSuchFileException missing) {
+      // The report writer creates missing directories.
+    } catch (IOException e) {
+      throw new TestNGException("Cannot inspect report directory: " + directory, e);
     }
   }
 
   private static Path canonicalRoot(String outputDirectory) {
-    // Resolve links before parent segments. Lexical normalization can choose a different root.
+    // Let the filesystem resolve links and parent segments before appending missing components.
     Path root = Paths.get(outputDirectory).toAbsolutePath();
     Path existing = root;
     Deque<Path> missing = new ArrayDeque<>();

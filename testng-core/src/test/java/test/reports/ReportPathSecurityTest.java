@@ -500,15 +500,123 @@ public class ReportPathSecurityTest {
   public void symbolicLinkBeforeParentSegmentUsesPhysicalOutputRoot() throws Exception {
     Path base = tempDirectory();
     Path nested = Files.createDirectories(base.resolve("other").resolve("nested"));
-    Path physicalOutput = Files.createDirectory(base.resolve("other").resolve("out"));
+    Files.createDirectory(base.resolve("other").resolve("out"));
+    Files.createDirectory(base.resolve("out"));
     Path outside = Files.createDirectory(base.resolve("outside"));
     createSymlinkOrSkip(base.resolve("link"), nested);
-    createSymlinkOrSkip(physicalOutput.resolve("ordinary"), outside);
     Path configuredOutput = base.resolve("link").resolve("..").resolve("out");
+    Path physicalOutput = configuredOutput.toRealPath();
+    Path report = physicalOutput.resolve("ordinary").resolve("testng-results.xml");
+    Path sentinel = outside.resolve("testng-results.xml");
+    Files.writeString(sentinel, SENTINEL, StandardCharsets.UTF_8);
+
+    TestNG normalRunner = runner(configuredOutput, "ordinary");
+    normalRunner.setUseDefaultListeners(false);
+    normalRunner.addListener(new PerSuiteXMLReporter());
+    normalRunner.run();
+    assertThat(normalRunner.getStatus()).isZero();
+    assertThat(report).exists();
+    Files.delete(report);
+    Files.delete(report.getParent());
+    createSymlinkOrSkip(physicalOutput.resolve("ordinary"), outside);
 
     assertThatThrownBy(() -> ReportPathResolver.directory(configuredOutput.toString(), "ordinary"))
         .isInstanceOf(TestNGException.class)
         .hasMessageContaining("symbolic link");
+    TestNG unsafeRunner = runner(configuredOutput, "ordinary");
+    unsafeRunner.setUseDefaultListeners(false);
+    unsafeRunner.addListener(new PerSuiteXMLReporter());
+    unsafeRunner.run();
+    assertThat(Files.readString(sentinel)).isEqualTo(SENTINEL);
+  }
+
+  @Test
+  public void missingOutputUnderSymlinkKeepsReportPathsContained() throws Exception {
+    Path workingDirectory = Path.of("").toAbsolutePath();
+    Path base = Files.createTempDirectory(workingDirectory, "testng-report-path-");
+    temporaryDirectories.add(base);
+    Path physicalParent = Files.createDirectory(base.resolve("physical"));
+    Path link = base.resolve("link");
+    createSymlinkOrSkip(link, physicalParent);
+    Path outside = Files.createDirectory(base.resolve("outside"));
+    Path sentinel = outside.resolve("testng-results.xml");
+    Files.writeString(sentinel, SENTINEL, StandardCharsets.UTF_8);
+
+    for (boolean relative : Arrays.asList(false, true)) {
+      Path configuredOutput = link.resolve(relative ? "relative" : "absolute");
+      if (relative) {
+        configuredOutput = workingDirectory.relativize(configuredOutput);
+      }
+      Path physicalOutput = physicalParent.resolve(relative ? "relative" : "absolute");
+      assertThat(physicalOutput).doesNotExist();
+      assertThat(ReportPathResolver.directory(configuredOutput.toString(), "ordinary"))
+          .isEqualTo(configuredOutput.resolve("ordinary"));
+      TestNG normalRunner = runner(configuredOutput, "ordinary");
+      normalRunner.setUseDefaultListeners(false);
+      normalRunner.addListener(new PerSuiteXMLReporter());
+      normalRunner.run();
+      assertThat(normalRunner.getStatus()).isZero();
+      Path report = physicalOutput.resolve("ordinary").resolve("testng-results.xml");
+      assertThat(report).exists();
+      Files.delete(report);
+      Files.delete(report.getParent());
+      createSymlinkOrSkip(physicalOutput.resolve("ordinary"), outside);
+
+      Path unsafeOutput = configuredOutput;
+      assertThatThrownBy(() -> ReportPathResolver.directory(unsafeOutput.toString(), "ordinary"))
+          .isInstanceOf(TestNGException.class);
+      TestNG unsafeRunner = runner(configuredOutput, "ordinary");
+      unsafeRunner.setUseDefaultListeners(false);
+      unsafeRunner.addListener(new PerSuiteXMLReporter());
+      unsafeRunner.run();
+      assertThat(Files.readString(sentinel)).isEqualTo(SENTINEL);
+    }
+  }
+
+  @Test
+  public void junctionSuiteDirectoryIsRejected() throws Exception {
+    if (!System.getProperty("os.name").startsWith("Windows")) {
+      return;
+    }
+    Path base = tempDirectory();
+    Path output = Files.createDirectory(base.resolve("out"));
+    Path outside = Files.createDirectory(base.resolve("outside"));
+    Path sentinel = outside.resolve("testng-results.xml");
+    Files.writeString(sentinel, SENTINEL, StandardCharsets.UTF_8);
+    Path junction = output.resolve("ordinary");
+    TestNG normalRunner = runner(output, "ordinary");
+    normalRunner.setUseDefaultListeners(false);
+    normalRunner.addListener(new PerSuiteXMLReporter());
+    normalRunner.run();
+    assertThat(normalRunner.getStatus()).isZero();
+    Path report = junction.resolve("testng-results.xml");
+    assertThat(report).exists();
+    Files.delete(report);
+    Files.delete(junction);
+
+    Process process =
+        new ProcessBuilder("cmd.exe", "/c", "mklink", "/J", junction.toString(), outside.toString())
+            .redirectErrorStream(true)
+            .start();
+    String result = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertThat(process.waitFor()).as(result).isZero();
+    try {
+      BasicFileAttributes attributes =
+          Files.readAttributes(
+              junction, BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      assertThat(attributes.isOther()).isTrue();
+      assertThatThrownBy(() -> ReportPathResolver.directory(output.toString(), "ordinary"))
+          .isInstanceOf(TestNGException.class);
+      assertThatThrownBy(() -> ReportPathResolver.validateDirectory(junction.toString()))
+          .isInstanceOf(TestNGException.class);
+      TestNG runner = runner(output, "ordinary");
+      runner.setUseDefaultListeners(false);
+      runner.addListener(new PerSuiteXMLReporter());
+      runner.run();
+      assertThat(Files.readString(sentinel)).isEqualTo(SENTINEL);
+    } finally {
+      Files.delete(junction);
+    }
   }
 
   private static void createSymlinkOrSkip(Path link, Path target) throws IOException {
