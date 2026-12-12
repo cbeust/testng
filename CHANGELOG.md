@@ -45,6 +45,7 @@ Next release: 7.13.0.
 ### Changed
 
 - `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
+- The build logic temporarily pins the Kotlin Gradle plugin to 2.4.21 for GitHub CodeQL java-kotlin analysis compatibility. Remove this pin when the CodeQL Kotlin extractor supports Kotlin 2.5.x.
 - [GITHUB-3744](https://github.com/testng-team/testng/issues/3744): Script-based method selection requires an explicit runner opt-in.
 - Built-in report paths use a stable internal component when a suite or test name is unsafe as a path or report link. Report content keeps the original name. Ordinary names keep their existing paths (CyanM0un)
 - [GITHUB-3674](https://github.com/testng-team/testng/issues/3674): org.testng.internal.MethodInheritance orders the configuration methods of a class hierarchy by the depth of their class in the type hierarchy, so its sort no longer throws an IllegalArgumentException. It measures the depth of each type once per sort. Its public methods are unchanged (Eduardo Afonso)
