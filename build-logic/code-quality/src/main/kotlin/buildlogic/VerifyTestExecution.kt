@@ -300,6 +300,7 @@ internal fun findGroupFilteredClasses(rootSuiteFile: java.io.File, sourcesDir: j
         val suiteHeaderAndFooter = TEST_BLOCK.replace(suiteText, "")
         val suiteDefines = parseGroupDefinitions(suiteHeaderAndFooter)
         val suiteGroupFilter = parseGroupFilter(suiteHeaderAndFooter, suiteDefines)
+        val suiteHasDependencies = DEPENDENCIES_TAG.containsMatchIn(suiteHeaderAndFooter)
         val resolveSource: (String) -> String? = { fqcn ->
             val outerName = fqcn.substringBefore('$')
             val file = sourcesDir.resolve(outerName.replace('.', '/') + ".java")
@@ -311,12 +312,21 @@ internal fun findGroupFilteredClasses(rootSuiteFile: java.io.File, sourcesDir: j
             val testDefines = suiteDefines + parseGroupDefinitions(blockText)
             val testGroupFilter = parseGroupFilter(blockText, testDefines)
             val combinedFilter = suiteGroupFilter + testGroupFilter
+            val blockHasDependencies = suiteHasDependencies || DEPENDENCIES_TAG.containsMatchIn(blockText)
 
-            val classesInBlock = CLASS_ENTRY.findAll(blockText).map { it.groupValues[1] }.toSet()
-            classesInBlock.forEach { className ->
-                val sourceText = resolveSource(className) ?: return@forEach
-                val isFiltered = if (!combinedFilter.isEmpty) {
-                    isClassGroupFiltered(className, sourceText, combinedFilter, resolveSource)
+            val classBlocks = CLASS_BLOCK.findAll(blockText).toList()
+            val classesInBlock = classBlocks.map { it.groupValues[1] }.toSet()
+            val blockSources = classesInBlock.mapNotNull { cls -> resolveSource(cls)?.let { cls to it } }.toMap()
+            val blockDeps = collectBlockDependencies(blockSources.values)
+
+            classBlocks.forEach { classMatch ->
+                val className = classMatch.groupValues[1]
+                val classBodyXml = classMatch.groupValues[2]
+                val sourceText = blockSources[className] ?: return@forEach
+                val hasExplicitInclude = INCLUDE_TAG.containsMatchIn(classBodyXml)
+                val isFiltered = if (!combinedFilter.isEmpty && !blockHasDependencies && !hasExplicitInclude) {
+                    !hasDependencyClosureRisk(className, sourceText, blockDeps) &&
+                        isClassGroupFiltered(className, sourceText, combinedFilter, resolveSource)
                 } else {
                     false
                 }
@@ -583,8 +593,66 @@ private fun extractGroups(annotationStr: String?): Set<String> {
     return QUOTED_STRING.findAll(groupsValue).map { it.groupValues[1] }.toSet()
 }
 
+private data class BlockDependencies(
+    val dependedGroupPatterns: List<Regex>,
+    val dependedMethods: Set<String>,
+)
+
+private fun collectBlockDependencies(sources: Collection<String>): BlockDependencies {
+    val groupPatterns = mutableListOf<Regex>()
+    val methods = mutableSetOf<String>()
+    sources.forEach { raw ->
+        val clean = raw
+            .replace(Regex("""//.*$""", RegexOption.MULTILINE), "")
+            .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+        DEPENDS_ON_GROUPS.findAll(clean).forEach { m ->
+            QUOTED_STRING.findAll(m.groupValues[1]).forEach { q ->
+                groupPatterns += Regex(asRegexp(q.groupValues[1]))
+            }
+        }
+        DEPENDS_ON_METHODS.findAll(clean).forEach { m ->
+            QUOTED_STRING.findAll(m.groupValues[1]).forEach { q ->
+                methods += q.groupValues[1]
+            }
+        }
+    }
+    return BlockDependencies(groupPatterns, methods)
+}
+
+private fun hasDependencyClosureRisk(
+    className: String,
+    sourceText: String,
+    blockDeps: BlockDependencies,
+): Boolean {
+    val clean = sourceText
+        .replace(Regex("""//.*$""", RegexOption.MULTILINE), "")
+        .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+    // If this class itself declares dependencies, conservatively decline exemption.
+    if (DEPENDS_ON_GROUPS.containsMatchIn(clean) || DEPENDS_ON_METHODS.containsMatchIn(clean)) {
+        return true
+    }
+    val outerName = className.substringBefore('$')
+    val methodTargetsThisClass = blockDeps.dependedMethods.any { dep ->
+        dep.contains('.') && (dep.startsWith("$className.") || dep.startsWith("$outerName.") || dep.contains('*'))
+    }
+    if (methodTargetsThisClass) return true
+
+    if (blockDeps.dependedGroupPatterns.isNotEmpty()) {
+        val ownGroups = TEST_ANNOTATION.findAll(clean).flatMap { extractGroups(it.value) }.toSet()
+        if (blockDeps.dependedGroupPatterns.any { pattern -> ownGroups.any { pattern.matches(it) } }) {
+            return true
+        }
+    }
+    return false
+}
+
 private val SUITE_FILE = Regex("""<suite-file\s+path="([^"]+)"""")
 private val CLASS_ENTRY = Regex("""<class\s+name="([^"]+)"""")
+private val CLASS_BLOCK = Regex("""<class\s+name="([^"]+)"(?:\s*/>|\s*>(.*?)</class>)""", RegexOption.DOT_MATCHES_ALL)
+private val DEPENDENCIES_TAG = Regex("""<dependencies\b""")
+private val INCLUDE_TAG = Regex("""<include\b""")
+private val DEPENDS_ON_GROUPS = Regex("""dependsOnGroups\s*=\s*(\{[^}]*\}|"[^"]*")""", RegexOption.DOT_MATCHES_ALL)
+private val DEPENDS_ON_METHODS = Regex("""dependsOnMethods\s*=\s*(\{[^}]*\}|"[^"]*")""", RegexOption.DOT_MATCHES_ALL)
 private val TEST_BLOCK = Regex("""<test\b[^>]*>.*?</test>""", RegexOption.DOT_MATCHES_ALL)
 private val GROUPS_BLOCK = Regex("""<groups\b[^>]*>(.*?)</groups>""", RegexOption.DOT_MATCHES_ALL)
 // Captures content inside <run>...</run>, so <define> meta-group members are excluded.

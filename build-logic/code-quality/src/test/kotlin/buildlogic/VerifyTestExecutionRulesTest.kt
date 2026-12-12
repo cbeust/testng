@@ -694,6 +694,163 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
+    @Test(description = "dependency closure (dependsOnGroups, dependsOnMethods, XML dependencies) prevents false exemption")
+    fun dependencyClosurePreventsGroupFilteredExemption() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-dep-closure").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="Deps">
+                    <test name="GroupDeps">
+                        <groups>
+                            <run>
+                                <include name="fast"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.BusinessTest"/>
+                            <class name="test.SetupTest"/>
+                        </classes>
+                    </test>
+                    <test name="MethodDeps">
+                        <groups>
+                            <run>
+                                <exclude name="broken"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.CallerTest"/>
+                            <class name="test.TargetDepTest"/>
+                        </classes>
+                    </test>
+                    <test name="XmlDeps">
+                        <groups>
+                            <dependencies>
+                                <group name="fast" depends-on="setup"/>
+                            </dependencies>
+                            <run>
+                                <include name="fast"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.XmlSetupTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("BusinessTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class BusinessTest {
+                    @Test(groups = "fast", dependsOnGroups = "setup")
+                    public void runBusiness() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("SetupTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class SetupTest {
+                    @Test(groups = "setup")
+                    public void setup() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("CallerTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class CallerTest {
+                    @Test(groups = "fast", dependsOnMethods = "test.TargetDepTest.depMethod")
+                    public void callDep() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("TargetDepTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class TargetDepTest {
+                    @Test(groups = "broken")
+                    public void depMethod() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("XmlSetupTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class XmlSetupTest {
+                    @Test(groups = "setup")
+                    public void setup() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.SetupTest")) {
+                "test.SetupTest must NOT be classified as group-filtered when BusinessTest dependsOnGroups setup, got $filtered"
+            }
+            assert(!filtered.contains("test.TargetDepTest")) {
+                "test.TargetDepTest must NOT be classified as group-filtered when CallerTest dependsOnMethods it, got $filtered"
+            }
+            assert(!filtered.contains("test.XmlSetupTest")) {
+                "test.XmlSetupTest must NOT be classified as group-filtered when <dependencies> is present, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test(description = "explicit <methods><include> in XML prevents false group-filtered exemption")
+    fun explicitMethodIncludeInXmlPreventsGroupFilteredExemption() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-explicit-method-include").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="ExplicitInclude">
+                    <test name="T">
+                        <groups>
+                            <run>
+                                <exclude name="broken"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.ExplicitMethodTest">
+                                <methods>
+                                    <include name="brokenMethod"/>
+                                </methods>
+                            </class>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("ExplicitMethodTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class ExplicitMethodTest {
+                    @Test(groups = "broken")
+                    public void brokenMethod() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.ExplicitMethodTest")) {
+                "test.ExplicitMethodTest must NOT be classified as group-filtered when XML explicitly includes a method, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     @Test(description = "suite-file traversal is supported when computing groupFilteredClasses")
     fun suiteFileTraversalIsSupportedByGroupFilteredClasses() {
         val tempDir = java.nio.file.Files.createTempDirectory("test-suite-file").toFile()
