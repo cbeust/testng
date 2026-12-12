@@ -36,7 +36,7 @@ public final class ReportPathResolver {
 
   /** Reports a filesystem failure while inspecting a report directory. */
   public static final class InspectionException extends TestNGException {
-    private InspectionException(String message, IOException cause) {
+    public InspectionException(String message, IOException cause) {
       super(message, cause);
     }
   }

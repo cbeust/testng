@@ -40,12 +40,12 @@ public class TestHTMLReporter implements ITestListener {
   public void onFinish(ITestContext context) {
     ITestContext testContext = Objects.requireNonNull(m_testContext, "onStart() has not run");
     try {
-      ReportPathResolver.validateDirectory(testContext.getOutputDirectory());
+      validateDirectory(testContext.getOutputDirectory());
     } catch (ReportPathResolver.InspectionException e) {
       log(e.getMessage());
       return;
     }
-    generateLog(
+    writeReport(
         testContext,
         null /* host */,
         testContext.getOutputDirectory(),
@@ -55,6 +55,32 @@ public class TestHTMLReporter implements ITestListener {
         context.getFailedTests().getAllResults(),
         context.getSkippedTests().getAllResults(),
         context.getFailedButWithinSuccessPercentageTests().getAllResults());
+  }
+
+  protected void validateDirectory(String outputDirectory) {
+    ReportPathResolver.validateDirectory(outputDirectory);
+  }
+
+  protected void writeReport(
+      ITestContext testContext,
+      @Nullable String host,
+      String outputDirectory,
+      Collection<ITestResult> failedConfigurations,
+      Collection<ITestResult> skippedConfigurations,
+      Collection<ITestResult> passedTests,
+      Collection<ITestResult> failedTests,
+      Collection<ITestResult> skippedTests,
+      Collection<ITestResult> failedButWithinSuccessPercentageTests) {
+    generateLog(
+        testContext,
+        host,
+        outputDirectory,
+        failedConfigurations,
+        skippedConfigurations,
+        passedTests,
+        failedTests,
+        skippedTests,
+        failedButWithinSuccessPercentageTests);
   }
   //
   // implements ITestListener

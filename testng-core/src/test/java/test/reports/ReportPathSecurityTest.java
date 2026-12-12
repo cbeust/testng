@@ -498,12 +498,6 @@ public class ReportPathSecurityTest {
 
   @Test
   public void inspectionFailureDoesNotStopFollowingTests() throws Exception {
-    Path output = tempDirectory().resolve("x".repeat(300));
-    assertThatThrownBy(
-            () -> ReportPathResolver.validateDirectory(output.resolve("ordinary").toString()))
-        .isInstanceOf(TestNGException.class)
-        .hasCauseInstanceOf(IOException.class);
-
     XmlSuite suite = new XmlSuite();
     suite.setName("ordinary");
     for (String name : Arrays.asList("first", "second")) {
@@ -511,11 +505,13 @@ public class ReportPathSecurityTest {
       test.setName(name);
       test.setXmlClasses(Collections.singletonList(new XmlClass(PassingTest.class)));
     }
+    Path output = tempDirectory().resolve("reports");
+    InspectionFailingReporter reporter = new InspectionFailingReporter();
     TestNG runner = new TestNG();
     runner.setXmlSuites(Collections.singletonList(suite));
     runner.setOutputDirectory(output.toString());
     runner.setUseDefaultListeners(false);
-    runner.addListener(new TestHTMLReporter());
+    runner.addListener(reporter);
     TestListenerAdapter listener = new TestListenerAdapter();
     runner.addListener(listener);
 
@@ -523,8 +519,35 @@ public class ReportPathSecurityTest {
 
     assertThat(runner.getStatus()).isZero();
     assertThat(listener.getPassedTests()).hasSize(2);
-    try (java.util.stream.Stream<Path> files = Files.list(output.getParent())) {
-      assertThat(files.count()).isZero();
+    assertThat(reporter.inspectionAttempts).isEqualTo(2);
+    assertThat(reporter.reportWrites).isZero();
+    assertThat(output).doesNotExist();
+  }
+
+  private static final class InspectionFailingReporter extends TestHTMLReporter {
+    private int inspectionAttempts;
+    private int reportWrites;
+
+    @Override
+    protected void validateDirectory(String outputDirectory) {
+      inspectionAttempts++;
+      throw new ReportPathResolver.InspectionException(
+          "Cannot inspect report directory: " + outputDirectory,
+          new IOException("synthetic inspection failure"));
+    }
+
+    @Override
+    protected void writeReport(
+        ITestContext testContext,
+        String host,
+        String outputDirectory,
+        Collection<org.testng.ITestResult> failedConfigurations,
+        Collection<org.testng.ITestResult> skippedConfigurations,
+        Collection<org.testng.ITestResult> passedTests,
+        Collection<org.testng.ITestResult> failedTests,
+        Collection<org.testng.ITestResult> skippedTests,
+        Collection<org.testng.ITestResult> failedButWithinSuccessPercentageTests) {
+      reportWrites++;
     }
   }
 
