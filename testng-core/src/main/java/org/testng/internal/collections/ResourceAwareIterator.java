@@ -100,9 +100,11 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
     closed = true;
     try {
       resource.close();
-    } catch (Exception e) {
+    } catch (Throwable e) {
       // Closing happens during clean-up, after the data has already been consumed, so a failure
-      // here must never mask the outcome of the test(s) that used this data provider.
+      // here must never mask the outcome of the test(s) that used this data provider. A close
+      // handler can throw an Error, such as an AssertionError, and that Error must not stop the
+      // run either.
       Utils.warn("Failed to close the resource backing a data provider: " + e);
     }
   }
