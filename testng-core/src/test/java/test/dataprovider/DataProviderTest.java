@@ -1,6 +1,7 @@
 package test.dataprovider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -229,10 +230,23 @@ public class DataProviderTest extends SimpleBaseTest {
 
   @Test(description = "GITHUB-3737", dataProvider = "closeFailures")
   public void aFailureToCloseTheStreamDoesNotStopTheRun(Class<?> sample) {
+    CloseFailureDataProviderSample.CLOSE_CALLS.set(0);
+
     InvokedMethodNameListener listener = run(sample);
 
+    assertThat(CloseFailureDataProviderSample.CLOSE_CALLS).hasValue(1);
     assertThat(listener.getSucceedMethodNames())
         .containsExactlyInAnyOrder("first(1)", "first(2)", "second");
+  }
+
+  @Test(description = "GITHUB-3737")
+  public void aFatalErrorFromClosingTheStreamStopsTheRun() {
+    CloseFailureDataProviderSample.CLOSE_CALLS.set(0);
+
+    assertThatThrownBy(() -> run(CloseFailureDataProviderSample.FatalErrorOnClose.class))
+        .isInstanceOf(OutOfMemoryError.class)
+        .hasMessage("simulated by a close handler");
+    assertThat(CloseFailureDataProviderSample.CLOSE_CALLS).hasValue(1);
   }
 
   @DataProvider
