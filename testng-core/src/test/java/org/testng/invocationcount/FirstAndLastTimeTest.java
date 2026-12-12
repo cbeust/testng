@@ -14,6 +14,8 @@ import org.testng.invocationcount.samples.InvocationCountFalseFalseTest;
 import org.testng.invocationcount.samples.InvocationCountFalseTrueTest;
 import org.testng.invocationcount.samples.InvocationCountTrueFalseTest;
 import org.testng.invocationcount.samples.InvocationCountTrueTrueTest;
+import org.testng.invocationcount.samples.InvocationCountWithInvocationTimeOutTrueTrueTest;
+import org.testng.invocationcount.samples.InvocationCountWithTimeOutTrueTrueTest;
 import org.testng.invocationcount.samples.issue426.SampleTestClassWithNoThreadPoolSizeDefined;
 import org.testng.invocationcount.samples.issue426.SampleTestClassWithThreadPoolAndFailingFirstTimeConfig;
 import org.testng.invocationcount.samples.issue426.SampleTestClassWithThreadPoolAndFirstLastTimeConfigs;
@@ -153,6 +155,21 @@ public class FirstAndLastTimeTest extends SimpleBaseTest {
   @Test
   public void verifyInvocationCountTrueTrue() {
     List<String> invokedMethodNames = run(InvocationCountTrueTrueTest.class);
+
+    assertThat(invokedMethodNames).containsExactly("beforeMethod", "f", "f", "f", "afterMethod");
+  }
+
+  @Test
+  public void verifyInvocationCountWithInvocationTimeOutTrueTrue() {
+    List<String> invokedMethodNames = run(InvocationCountWithInvocationTimeOutTrueTrueTest.class);
+
+    // The three invocations run in one timed call, which the listener sees as one invocation.
+    assertThat(invokedMethodNames).containsExactly("beforeMethod", "f", "afterMethod");
+  }
+
+  @Test
+  public void verifyInvocationCountWithTimeOutTrueTrue() {
+    List<String> invokedMethodNames = run(InvocationCountWithTimeOutTrueTrueTest.class);
 
     assertThat(invokedMethodNames).containsExactly("beforeMethod", "f", "f", "f", "afterMethod");
   }

@@ -362,6 +362,7 @@ public class MethodInvocationHelper {
                 }
                 if (!finished.get()) {
                   interruptByMonitor.set(true);
+                  imr.stop();
                   currentThread.interrupt();
                 }
               });
@@ -460,6 +461,7 @@ public class MethodInvocationHelper {
       if (realStackTrace != null) {
         exception.setStackTrace(realStackTrace);
       }
+      imr.stop();
       // shutdown after getting real stacktrace from thread
       exec.shutdownNow();
       testResult.setThrowable(exception);

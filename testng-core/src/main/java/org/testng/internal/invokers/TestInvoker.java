@@ -1284,7 +1284,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       //
       // Increment the invocation count for this method
       //
-      arguments.getTestMethod().incrementCurrentInvocationCount();
+      countInvocations(arguments.getTestMethod());
 
       runTestResultListener(testResult);
 
@@ -1302,6 +1302,19 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     }
 
     return testResult;
+  }
+
+  /**
+   * Counts the invocations that one call of a test method stands for. With an {@code
+   * invocationTimeOut}, one call runs all the {@code invocationCount} invocations, so it counts as
+   * all of them, even when a failure or the time-out stops it before the last one. Then a {@code
+   * lastTimeOnly} configuration method runs after the call.
+   */
+  private static void countInvocations(ITestNGMethod method) {
+    int invocations = method.getInvocationTimeOut() > 0 ? method.getInvocationCount() : 1;
+    for (int i = 0; i < invocations; i++) {
+      method.incrementCurrentInvocationCount();
+    }
   }
 
   private static void cleanInterruptStatus() {
