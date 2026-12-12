@@ -19,8 +19,8 @@ import org.testng.internal.reflect.ReflectionHelper;
  *   <li>The class in which TestNG found the annotation.
  *   <li>A superclass of one of these two classes.
  *   <li>The package of one of these two classes, or a parent package. The package of a superclass
- *       does not count. The search for a parent package stops at a package in which Java has loaded
- *       no class (GITHUB-3726).
+ *       does not count. The search reads the {@code package-info} of every parent package, even
+ *       when Java has loaded no class in it (GITHUB-3726).
  * </ul>
  *
  * <p>Each search through a class and its superclasses stops at the nearest {@code @Ignore}. Each
@@ -64,7 +64,7 @@ public class IgnoreListener implements IAnnotationTransformer {
       ignoreTest(annotation, ReflectionHelper.findAnnotation(clazz, Ignore.class));
       Package testPackage = clazz.getPackage();
       if (testPackage != null) {
-        ignoreTest(annotation, findAnnotation(testPackage));
+        ignoreTest(annotation, findAnnotation(testPackage, clazz.getClassLoader()));
       }
     }
   }
@@ -91,20 +91,43 @@ public class IgnoreListener implements IAnnotationTransformer {
   }
 
   @SuppressWarnings("deprecation")
-  private static @Nullable Ignore findAnnotation(@Nullable Package testPackage) {
+  private static @Nullable Ignore findAnnotation(
+      @Nullable Package testPackage, @Nullable ClassLoader loader) {
     if (testPackage == null) {
       return null;
     }
-    Ignore result = testPackage.getAnnotation(Ignore.class);
-    if (result != null) {
-      return result;
+    return findAnnotation(testPackage.getName(), loader);
+  }
+
+  /**
+   * Looks for {@code @Ignore} in the named package and, when the package holds none, repeats the
+   * search in its parent packages. A package in which Java has loaded no class has no {@code
+   * Package} object, so its {@code package-info} is loaded on demand to read the annotation from it
+   * (GITHUB-3726).
+   */
+  @SuppressWarnings("deprecation")
+  private static @Nullable Ignore findAnnotation(String packageName, @Nullable ClassLoader loader) {
+    Package testPackage = Package.getPackage(packageName);
+    if (testPackage == null && loader != null) {
+      try {
+        Class<?> packageInfo = Class.forName(packageName + ".package-info", false, loader);
+        testPackage = packageInfo.getPackage();
+      } catch (ClassNotFoundException | LinkageError e) {
+        // The package has no package-info, so it carries no annotations.
+      }
     }
-    String[] parts = Utils.splitOnLiteral(testPackage.getName(), ".");
+    if (testPackage != null) {
+      Ignore result = testPackage.getAnnotation(Ignore.class);
+      if (result != null) {
+        return result;
+      }
+    }
+    String[] parts = Utils.splitOnLiteral(packageName, ".");
     String[] parentParts = Arrays.copyOf(parts, parts.length - 1);
     String parentPackageName = String.join(".", parentParts);
     if (parentPackageName.isEmpty()) {
       return null;
     }
-    return findAnnotation(Package.getPackage(parentPackageName));
+    return findAnnotation(parentPackageName, loader);
   }
 }
