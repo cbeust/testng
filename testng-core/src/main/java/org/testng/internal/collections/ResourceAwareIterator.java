@@ -3,6 +3,7 @@ package org.testng.internal.collections;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
 import java.util.Iterator;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.Utils;
@@ -69,6 +70,10 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
   }
 
   private static boolean isObjectArrayRow(Type elementType) {
+    if (elementType instanceof WildcardType) {
+      // A wildcard such as ? extends Object[] has the type of its upper bound.
+      return isObjectArrayRow(((WildcardType) elementType).getUpperBounds()[0]);
+    }
     if (elementType instanceof Class) {
       Class<?> clazz = (Class<?>) elementType;
       return clazz.isArray() && !clazz.getComponentType().isPrimitive();
