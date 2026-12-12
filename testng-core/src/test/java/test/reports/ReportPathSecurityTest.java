@@ -497,6 +497,38 @@ public class ReportPathSecurityTest {
   }
 
   @Test
+  public void inspectionFailureDoesNotStopFollowingTests() throws Exception {
+    Path output = tempDirectory().resolve("x".repeat(300));
+    assertThatThrownBy(
+            () -> ReportPathResolver.validateDirectory(output.resolve("ordinary").toString()))
+        .isInstanceOf(TestNGException.class)
+        .hasCauseInstanceOf(IOException.class);
+
+    XmlSuite suite = new XmlSuite();
+    suite.setName("ordinary");
+    for (String name : Arrays.asList("first", "second")) {
+      XmlTest test = new XmlTest(suite);
+      test.setName(name);
+      test.setXmlClasses(Collections.singletonList(new XmlClass(PassingTest.class)));
+    }
+    TestNG runner = new TestNG();
+    runner.setXmlSuites(Collections.singletonList(suite));
+    runner.setOutputDirectory(output.toString());
+    runner.setUseDefaultListeners(false);
+    runner.addListener(new TestHTMLReporter());
+    TestListenerAdapter listener = new TestListenerAdapter();
+    runner.addListener(listener);
+
+    runner.run();
+
+    assertThat(runner.getStatus()).isZero();
+    assertThat(listener.getPassedTests()).hasSize(2);
+    try (java.util.stream.Stream<Path> files = Files.list(output.getParent())) {
+      assertThat(files.count()).isZero();
+    }
+  }
+
+  @Test
   public void symbolicLinkBeforeParentSegmentUsesPhysicalOutputRoot() throws Exception {
     Path base = tempDirectory();
     Path nested = Files.createDirectories(base.resolve("other").resolve("nested"));

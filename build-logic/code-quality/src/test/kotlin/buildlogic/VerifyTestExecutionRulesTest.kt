@@ -257,6 +257,45 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
+    @Test(description = "regeneration coalesces identical platform expectations")
+    fun duplicatePlatformExpectationsCanBeRepaired() {
+        val line = "test.A#junction\tPASS@Windows|SKIP@!Windows 1"
+        val expectations = readPlatformDependentExpectations(listOf(line, line))
+        assert(expectations == mapOf("test.A#junction" to Outcome("PASS@Windows|SKIP@!Windows", 1)))
+        assertProblem(
+            Evidence(
+                expected = expectations,
+                ranNow = mapOf("test.A#junction" to Outcome("SKIP", 1)),
+                osName = "Windows",
+            ),
+            "test.A#junction",
+        )
+    }
+
+    @Test(description = "regeneration refuses conflicting platform expectations")
+    fun conflictingPlatformExpectationsCannotBeRepairedSilently() {
+        val name = "test.A#junction"
+        for (lines in listOf(
+            listOf("$name\tPASS@Windows|SKIP@!Windows 1", "$name\tPASS@Windows|SKIP@!Windows 2"),
+            listOf("$name\tPASS 1", "$name\tPASS@Windows|SKIP@!Windows 1"),
+            listOf("$name\tPASS@Windows|SKIP@!Windows 1", "$name\tSKIP 1"),
+        )) {
+            assert(runCatching { readPlatformDependentExpectations(lines) }.isFailure) {
+                "conflicting expectations were accepted: $lines"
+            }
+        }
+    }
+
+    @Test(description = "regeneration refuses a malformed platform expectation")
+    fun malformedPlatformCountCannotEraseTheExpectation() {
+        for (count in listOf("0", "no-count", "")) {
+            val line = "test.A#junction\tPASS@Windows|SKIP@!Windows $count"
+            assert(runCatching { readPlatformDependentExpectations(listOf(line)) }.isFailure) {
+                "malformed platform expectation was accepted: $line"
+            }
+        }
+    }
+
     @Test(description = "inventory regeneration refuses a result contrary to its platform expectation")
     fun inventoryRegenerationRejectsUnexpectedPlatformResult() {
         val name = "test.A#junction"

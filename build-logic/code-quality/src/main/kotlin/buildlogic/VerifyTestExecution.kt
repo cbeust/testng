@@ -242,7 +242,6 @@ abstract class VerifyTestExecution : DefaultTask() {
 
         companion object {
             private val VALID_STATUSES = setOf("PASS", "SKIP", "FAIL")
-            private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
 
             fun parse(text: String): Outcome? {
                 val parts = text.trim().split(Regex("\\s+"))
@@ -342,19 +341,26 @@ internal fun preservePlatformDependentExpectations(
     }
 
 internal fun readPlatformDependentExpectations(lines: List<String>): Map<String, VerifyTestExecution.Outcome> {
-    val expectations = linkedMapOf<String, VerifyTestExecution.Outcome>()
+    val entries = linkedMapOf<String, MutableList<VerifyTestExecution.Outcome>>()
     lines.forEachIndexed { index, line ->
         val separator = line.indexOf('\t')
-        if (separator <= 0) return@forEachIndexed
-        val outcome = VerifyTestExecution.Outcome.parse(line.substring(separator + 1)) ?: return@forEachIndexed
-        if (!outcome.isPlatformDependent()) return@forEachIndexed
-        val name = line.substring(0, separator)
-        check(expectations.putIfAbsent(name, outcome) == null) {
-            "Duplicate platform-dependent entry for $name at line ${index + 1}"
+        val outcome = if (separator > 0) VerifyTestExecution.Outcome.parse(line.substring(separator + 1)) else null
+        if (line.contains(WINDOWS_PASS_OTHER_SKIP)) {
+            check(outcome?.isPlatformDependent() == true) {
+                "Malformed platform-dependent entry at line ${index + 1}: $line"
+            }
         }
+        if (separator <= 0 || outcome == null) return@forEachIndexed
+        entries.getOrPut(line.substring(0, separator)) { mutableListOf() } += outcome
     }
-    return expectations
+    return entries.mapNotNull { (name, outcomes) ->
+        val platform = outcomes.firstOrNull { it.isPlatformDependent() } ?: return@mapNotNull null
+        check(outcomes.all { it == platform }) { "Conflicting platform-dependent entries for $name" }
+        name to platform
+    }.toMap()
 }
+
+private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
 
 /**
  * Reads the inventory. Every non-blank line must be `class#method`, a tab, then a status and count.

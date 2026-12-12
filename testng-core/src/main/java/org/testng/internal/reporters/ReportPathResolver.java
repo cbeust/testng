@@ -34,6 +34,13 @@ public final class ReportPathResolver {
 
   private ReportPathResolver() {}
 
+  /** Reports a filesystem failure while inspecting a report directory. */
+  public static final class InspectionException extends TestNGException {
+    private InspectionException(String message, IOException cause) {
+      super(message, cause);
+    }
+  }
+
   /** Returns a stable path component for a logical suite or test name, including a null name. */
   public static String component(@Nullable String logicalName) {
     String name = String.valueOf(logicalName);
@@ -102,7 +109,7 @@ public final class ReportPathResolver {
     } catch (NoSuchFileException missing) {
       // The report writer creates missing directories.
     } catch (IOException e) {
-      throw new TestNGException("Cannot inspect report directory: " + directory, e);
+      throw new InspectionException("Cannot inspect report directory: " + directory, e);
     }
   }
 

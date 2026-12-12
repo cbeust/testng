@@ -39,7 +39,12 @@ public class TestHTMLReporter implements ITestListener {
   @Override
   public void onFinish(ITestContext context) {
     ITestContext testContext = Objects.requireNonNull(m_testContext, "onStart() has not run");
-    ReportPathResolver.validateDirectory(testContext.getOutputDirectory());
+    try {
+      ReportPathResolver.validateDirectory(testContext.getOutputDirectory());
+    } catch (ReportPathResolver.InspectionException e) {
+      log(e.getMessage());
+      return;
+    }
     generateLog(
         testContext,
         null /* host */,
