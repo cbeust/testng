@@ -158,6 +158,7 @@ jobs:
           job-id: jdk${{ matrix.java_version }}
           arguments: |
             --no-parallel --no-daemon --scan
+            -Dorg.gradle.jvmargs=-Xmx3g
             build
             ${{ matrix.extraGradleArgs }}
           properties: |
