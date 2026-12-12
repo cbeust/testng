@@ -376,24 +376,54 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
-    @Test(description = "findGroupFilteredClasses identifies SerializationTest and ThreadTest from repository suite and sources")
+    @Test(description = "conservatively declines automatic exemptions for repository suite while proving SerializationTest and ThreadTest in unambiguous blocks")
     fun integrationTestGroupFilteredClassesFromRepository() {
         val rootSuite = java.io.File("../../testng-core/src/test/resources/testng.xml").canonicalFile
         val sourcesDir = java.io.File("../../testng-core/src/test/java").canonicalFile
         assert(rootSuite.isFile) { "expected root suite at ${rootSuite.absolutePath}" }
         assert(sourcesDir.isDirectory) { "expected sources dir at ${sourcesDir.absolutePath}" }
 
-        val filtered = findGroupFilteredClasses(rootSuite, sourcesDir)
-        assert(filtered.contains("test.SerializationTest")) {
-            "expected SerializationTest in filtered set, got $filtered"
-        }
-        assert(filtered.contains("org.testng.concurrency.ThreadTest")) {
-            "expected ThreadTest in filtered set, got $filtered"
-        }
-        // Regression1 uses a <define> block for evenodd, not a <run> block. The verifier must not
-        // mistake those <define> members for include filters and silently exempt CtorCalledOnce.
-        assert(!filtered.contains("test.CtorCalledOnce")) {
+        // Repository testng.xml declares suite <listeners> and sibling classes whose superclasses
+        // live outside testng-core/src/test/java (e.g., SimpleBaseTest in testng-test-kit).
+        // Under the conservative contract, ambiguous selection scopes must not be auto-exempted;
+        // SerializationTest and ThreadTest remain explicitly listed in execution-known-silent.txt.
+        val repoFiltered = findGroupFilteredClasses(rootSuite, sourcesDir)
+        assert(!repoFiltered.contains("test.CtorCalledOnce")) {
             "test.CtorCalledOnce must NOT be group-filtered; <define> members are not execution filters"
+        }
+        assert(!repoFiltered.contains("test.SerializationTest")) {
+            "test.SerializationTest must NOT be auto-exempted when Regression2 has ambiguous sibling scope"
+        }
+        assert(!repoFiltered.contains("org.testng.concurrency.ThreadTest")) {
+            "org.testng.concurrency.ThreadTest must NOT be auto-exempted when Threads/suite has ambiguous scope"
+        }
+
+        // In an unambiguous, self-contained <test> block, the real SerializationTest and ThreadTest
+        // sources from the repository are provably filtered by <exclude name="broken"/>.
+        val tempSuite = java.nio.file.Files.createTempFile("unambiguous-repo-classes", ".xml").toFile()
+        try {
+            tempSuite.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="UnambiguousRepoClasses">
+                    <test name="Regression2Subset">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes><class name="test.SerializationTest"/></classes>
+                    </test>
+                    <test name="ThreadsSubset">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes><class name="org.testng.concurrency.ThreadTest"/></classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+            val filtered = findGroupFilteredClasses(tempSuite, sourcesDir)
+            assert(filtered.contains("test.SerializationTest")) {
+                "expected SerializationTest in filtered set for unambiguous block, got $filtered"
+            }
+            assert(filtered.contains("org.testng.concurrency.ThreadTest")) {
+                "expected ThreadTest in filtered set for unambiguous block, got $filtered"
+            }
+        } finally {
+            tempSuite.delete()
         }
     }
     @Test(description = "define blocks inside groups are not treated as include filters; CtorCalledOnce must not be classified as filtered")
@@ -845,6 +875,202 @@ class VerifyTestExecutionRulesTest {
             val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
             assert(!filtered.contains("test.ExplicitMethodTest")) {
                 "test.ExplicitMethodTest must NOT be classified as group-filtered when XML explicitly includes a method, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test(description = "inherited dependsOnGroups on a sibling superclass prevents false group-filtered exemption")
+    fun inheritedDependencyOnSuperclassPreventsGroupFilteredExemption() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-inherited-dep").toFile()
+        try {
+            val rootXml = tempDir.resolve("suite.xml")
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            rootXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="InheritedDeps">
+                    <test name="T">
+                        <groups>
+                            <run>
+                                <include name="fast"/>
+                            </run>
+                        </groups>
+                        <classes>
+                            <class name="test.BusinessTest"/>
+                            <class name="test.SetupTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+
+            pkgDir.resolve("BaseDepTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class BaseDepTest {
+                    @Test(dependsOnGroups = "setup")
+                    public void baseDependsOnSetup() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("BusinessTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class BusinessTest extends BaseDepTest {
+                    @Test(groups = "fast")
+                    public void runBusiness() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("SetupTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class SetupTest {
+                    @Test(groups = "setup")
+                    public void setup() {}
+                }
+            """.trimIndent())
+
+            val filtered = findGroupFilteredClasses(rootXml, sourcesDir)
+            assert(!filtered.contains("test.SetupTest")) {
+                "test.SetupTest must NOT be classified as group-filtered when BusinessTest inherits dependsOnGroups=setup from BaseDepTest, got $filtered"
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test(description = "ambiguous discovery inputs (unresolved sibling/superclass, constant groups, listeners) decline automatic exemptions")
+    fun ambiguousSelectionInputsPreventGroupFilteredExemption() {
+        val tempDir = java.nio.file.Files.createTempDirectory("test-ambiguous-inputs").toFile()
+        try {
+            val sourcesDir = tempDir.resolve("src")
+            val pkgDir = sourcesDir.resolve("test")
+            pkgDir.mkdirs()
+
+            pkgDir.resolve("BrokenTargetTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class BrokenTargetTest {
+                    @Test(groups = "broken")
+                    public void broken() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("SiblingWithMissingBaseTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class SiblingWithMissingBaseTest extends ExternalBase {
+                    @Test(groups = "fast")
+                    public void fast() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("ConstantGroupTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Test;
+                public class ConstantGroupTest {
+                    private static final String G = "broken";
+                    @Test(groups = G)
+                    public void brokenViaConst() {}
+                }
+            """.trimIndent())
+
+            pkgDir.resolve("ListenerAnnotatedTest.java").writeText("""
+                package test;
+                import org.testng.annotations.Listeners;
+                import org.testng.annotations.Test;
+                @Listeners(SomeSelector.class)
+                public class ListenerAnnotatedTest {
+                    @Test(groups = "broken")
+                    public void broken() {}
+                }
+            """.trimIndent())
+
+            // 1. Missing sibling source in the same <test> block
+            val missingSiblingXml = tempDir.resolve("missing-sibling.xml")
+            missingSiblingXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="S1">
+                    <test name="T">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes>
+                            <class name="test.BrokenTargetTest"/>
+                            <class name="test.MissingSiblingTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+            assert(findGroupFilteredClasses(missingSiblingXml, sourcesDir).isEmpty()) {
+                "expected no exemptions when a sibling class source is missing"
+            }
+
+            // 2. Sibling class with an unresolvable superclass
+            val missingSuperXml = tempDir.resolve("missing-super.xml")
+            missingSuperXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="S2">
+                    <test name="T">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes>
+                            <class name="test.BrokenTargetTest"/>
+                            <class name="test.SiblingWithMissingBaseTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+            assert(findGroupFilteredClasses(missingSuperXml, sourcesDir).isEmpty()) {
+                "expected no exemptions when a sibling class has an unresolvable superclass"
+            }
+
+            // 3. Java constant in @Test(groups = ...)
+            val constXml = tempDir.resolve("const-group.xml")
+            constXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="S3">
+                    <test name="T">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes>
+                            <class name="test.ConstantGroupTest"/>
+                        </classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+            assert(findGroupFilteredClasses(constXml, sourcesDir).isEmpty()) {
+                "expected no exemptions when @Test groups use a non-literal constant"
+            }
+
+            // 4. Suite <listeners> and class @Listeners
+            val suiteListenersXml = tempDir.resolve("suite-listeners.xml")
+            suiteListenersXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="S4">
+                    <listeners><listener class-name="test.CustomListener"/></listeners>
+                    <test name="T">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes><class name="test.BrokenTargetTest"/></classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+            assert(findGroupFilteredClasses(suiteListenersXml, sourcesDir).isEmpty()) {
+                "expected no exemptions when suite declares <listeners>"
+            }
+
+            val classListenersXml = tempDir.resolve("class-listeners.xml")
+            classListenersXml.writeText("""
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="S5">
+                    <test name="T">
+                        <groups><run><exclude name="broken"/></run></groups>
+                        <classes><class name="test.ListenerAnnotatedTest"/></classes>
+                    </test>
+                </suite>
+            """.trimIndent())
+            assert(findGroupFilteredClasses(classListenersXml, sourcesDir).isEmpty()) {
+                "expected no exemptions when class declares @Listeners"
             }
         } finally {
             tempDir.deleteRecursively()
