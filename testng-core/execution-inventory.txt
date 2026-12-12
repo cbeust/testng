@@ -1527,6 +1527,7 @@ test.dataprovider.DataProviderTest#testNG411Test	PASS 1
 test.dataprovider.DataProviderTest#unnamedDataProviderTest	PASS 1
 test.dataprovider.DataProviderTest#unsupportedReturnTypeErrorMessageShouldMentionStream	PASS 1
 test.dataprovider.DataProviderTest#varArgsDataProviderTest	PASS 1
+test.dataprovider.DataProviderTest#wildcardOfAnObjectArrayIsARow	PASS 1
 test.dataprovider.FailingDataProviderTest#duplicateDataProviders	PASS 1
 test.dataprovider.FailingDataProviderTest#failingDataProvider	PASS 1
 test.dataprovider.FailingDataProviderTest#failingDataProviderAndInvocationCount	PASS 1
