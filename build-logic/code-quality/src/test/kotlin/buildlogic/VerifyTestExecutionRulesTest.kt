@@ -1,6 +1,9 @@
 package buildlogic
 
 import buildlogic.VerifyTestExecution.Outcome
+import buildlogic.TestCaseResult
+import buildlogic.parseTestCases
+import buildlogic.readPlatformDependentExpectations
 import org.testng.annotations.Test
 
 /**
@@ -188,6 +191,141 @@ class VerifyTestExecutionRulesTest {
         )
     }
 
+    @Test(description = "a junction test must pass on Windows and skip elsewhere")
+    fun platformDependentStatusMatchesItsOperatingSystem() {
+        val expected = Outcome("PASS@Windows|SKIP@!Windows", 1)
+        assert(expected.accepts("PASS", "Windows 11")) { "Windows pass was rejected" }
+        assert(!expected.accepts("SKIP", "Windows 11")) { "Windows skip was accepted" }
+        assert(expected.accepts("SKIP", "Linux")) { "Linux skip was rejected" }
+        assert(!expected.accepts("PASS", "Linux")) { "Linux pass was accepted" }
+        assert(expected.accepts("SKIP", "Mac OS X")) { "macOS skip was rejected" }
+        assert(!expected.accepts("PASS", "Mac OS X")) { "macOS pass was accepted" }
+        assert(!expected.accepts("FAIL", "Windows 11")) { "Windows failure was accepted" }
+    }
+
+    @Test(description = "inventory rules compare platform outcomes using the evidence operating system")
+    fun inventoryRulesUseTheEvidenceOperatingSystem() {
+        val name = "test.A#junction"
+        val expected = mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1))
+        for ((osName, correct, incorrect) in listOf(
+            Triple("Windows 11", "PASS", "SKIP"),
+            Triple("Linux", "SKIP", "PASS"),
+            Triple("Mac OS X", "SKIP", "PASS"),
+        )) {
+            assertNoProblem(Evidence(expected = expected, ranNow = mapOf(name to Outcome(correct, 1)), osName = osName))
+            assertProblem(
+                Evidence(expected = expected, ranNow = mapOf(name to Outcome(incorrect, 1)), osName = osName),
+                name,
+            )
+        }
+    }
+
+    @Test(description = "inventory regeneration keeps platform-dependent outcomes")
+    fun inventoryRegenerationPreservesPlatformExpectation() {
+        val name = "test.A#junction"
+        val previous = Outcome("PASS@Windows|SKIP@!Windows", 1)
+        val regeneratedOnWindows = preservePlatformDependentExpectations(
+            mapOf(name to Outcome("PASS", 2)),
+            mapOf(name to previous),
+            "Windows 11",
+        )
+        val regeneratedElsewhere = preservePlatformDependentExpectations(
+            mapOf(name to Outcome("SKIP", 2)),
+            mapOf(name to previous),
+            "Linux",
+        )
+        assert(regeneratedOnWindows[name] == Outcome(previous.status, 2)) {
+            "Windows regeneration lost the platform expectation: $regeneratedOnWindows"
+        }
+        assert(regeneratedElsewhere[name] == Outcome(previous.status, 2)) {
+            "non-Windows regeneration lost the platform expectation: $regeneratedElsewhere"
+        }
+    }
+
+    @Test(description = "regeneration retains platform expectations despite unrelated malformed lines")
+    fun platformExpectationsCanBeReadFromAnInventoryBeingRepaired() {
+        val name = "test.A#junction"
+        val expected = readPlatformDependentExpectations(
+            listOf(
+                "malformed inventory line",
+                "test.B#ordinary\tPASS 1",
+                "$name\tPASS@Windows|SKIP@!Windows 1",
+            )
+        )
+        assert(expected == mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1))) {
+            "read unexpected platform expectations: $expected"
+        }
+    }
+
+    @Test(description = "regeneration coalesces identical platform expectations")
+    fun duplicatePlatformExpectationsCanBeRepaired() {
+        val line = "test.A#junction\tPASS@Windows|SKIP@!Windows 1"
+        val expectations = readPlatformDependentExpectations(listOf(line, line))
+        assert(expectations == mapOf("test.A#junction" to Outcome("PASS@Windows|SKIP@!Windows", 1)))
+        assertProblem(
+            Evidence(
+                expected = expectations,
+                ranNow = mapOf("test.A#junction" to Outcome("SKIP", 1)),
+                osName = "Windows",
+            ),
+            "test.A#junction",
+        )
+    }
+
+    @Test(description = "regeneration refuses conflicting platform expectations")
+    fun conflictingPlatformExpectationsCannotBeRepairedSilently() {
+        val name = "test.A#junction"
+        for (lines in listOf(
+            listOf("$name\tPASS@Windows|SKIP@!Windows 1", "$name\tPASS@Windows|SKIP@!Windows 2"),
+            listOf("$name\tPASS 1", "$name\tPASS@Windows|SKIP@!Windows 1"),
+            listOf("$name\tPASS@Windows|SKIP@!Windows 1", "$name\tSKIP 1"),
+        )) {
+            assert(runCatching { readPlatformDependentExpectations(lines) }.isFailure) {
+                "conflicting expectations were accepted: $lines"
+            }
+        }
+    }
+
+    @Test(description = "regeneration refuses a malformed platform expectation")
+    fun malformedPlatformCountCannotEraseTheExpectation() {
+        for (count in listOf("0", "no-count", "")) {
+            val line = "test.A#junction\tPASS@Windows|SKIP@!Windows $count"
+            assert(runCatching { readPlatformDependentExpectations(listOf(line)) }.isFailure) {
+                "malformed platform expectation was accepted: $line"
+            }
+        }
+    }
+
+    @Test(description = "inventory regeneration refuses a result contrary to its platform expectation")
+    fun inventoryRegenerationRejectsUnexpectedPlatformResult() {
+        val name = "test.A#junction"
+        val result = runCatching {
+            preservePlatformDependentExpectations(
+                mapOf(name to Outcome("SKIP", 1)),
+                mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1)),
+                "Windows 11",
+            )
+        }.exceptionOrNull()
+        assert(result is IllegalStateException) {
+            "Windows regeneration accepted an unexpected skip: $result"
+        }
+    }
+
+    @Test(description = "regeneration does not erase a missing platform-dependent expectation")
+    fun inventoryRegenerationRejectsMissingPlatformExpectation() {
+        val name = "test.A#junction"
+        var written = false
+        val problems = updateOrFail(
+            Evidence(
+                expected = mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1)),
+                updatingInventory = true,
+                osName = "Windows 11",
+            )
+        ) { written = true }
+        assert(problems.any { it.contains(name) }) { "missing expectation was not reported: $problems" }
+        assert(!written) { "the inventory was rewritten despite the missing expectation" }
+    }
+
     @Test(description = "a lost invocation fails, which is how a dropped data provider row shows")
     fun aLostInvocationIsReported() {
         assertProblem(
@@ -242,6 +380,22 @@ class VerifyTestExecutionRulesTest {
     // class doc calls "the one that survives a package migration", switched off by a bad merge or
     // by an editor that turned a tab into spaces.
 
+    @Test(description = "self-closing results are parsed separately from following skipped results")
+    fun selfClosingTestResultsKeepTheirOwnStatus() {
+        val parsed = parseTestCases(
+            """<testsuite>
+                |<testcase name="passes" classname="test.A" time="0.1"/>
+                |<testcase name="skips" classname="test.A" time="0.0"><skipped/></testcase>
+                |</testsuite>""".trimMargin()
+        )
+        assert(
+            parsed == listOf(
+                TestCaseResult("passes", "test.A", "PASS"),
+                TestCaseResult("skips", "test.A", "SKIP"),
+            )
+        ) { "parsed the wrong test results: $parsed" }
+    }
+
     private fun refused(vararg lines: String): String {
         try {
             readInventory("execution-inventory.txt", lines.toList())
@@ -282,11 +436,29 @@ class VerifyTestExecutionRulesTest {
     fun aWellFormedFileIsRead() {
         val read = readInventory(
             "execution-inventory.txt",
-            listOf("test.A#one\tPASS 1", "", "test.B#two\tSKIP 3", "   "),
+            listOf(
+                "test.A#one\tPASS 1",
+                "test.B#two\tPASS@Windows|SKIP@!Windows 1",
+                "",
+                "test.C#three\tSKIP 3",
+                "   ",
+            ),
         )
-        assert(read == mapOf("test.A#one" to Outcome("PASS", 1), "test.B#two" to Outcome("SKIP", 3))) {
+        assert(
+            read ==
+                mapOf(
+                    "test.A#one" to Outcome("PASS", 1),
+                    "test.B#two" to Outcome("PASS@Windows|SKIP@!Windows", 1),
+                    "test.C#three" to Outcome("SKIP", 3),
+                )
+        ) {
             "read the wrong thing: $read"
         }
+    }
+
+    @Test(description = "an unqualified platform-dependent status is refused")
+    fun anUnqualifiedPassOrSkipStatusIsRefused() {
+        refused("test.A#one\tPASS|SKIP 1")
     }
 
     @Test(description = "a duplicate key is refused, and the message names both lines")
