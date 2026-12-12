@@ -1,4 +1,4 @@
-/** Iterators and small containers used to shape data provider rows and internal state. */
+/** Iterators that turn the result of a data provider into rows, and small containers. */
 @NullMarked
 package org.testng.internal.collections;
 

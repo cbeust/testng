@@ -1022,15 +1022,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     int count = failure.count.incrementAndGet();
     Map<Object, AtomicInteger> counter = failure.counter;
     int invocationCount = testMethod.getInvocationCount();
-    boolean dataDriven = testMethod.isDataDriven();
     PooledFailures pooled = m_pooledFailures.get(testMethod);
     if (pooled != null) {
       count = pooled.count.incrementAndGet();
       counter = pooled.counter;
       invocationCount = pooled.invocationCount;
-      dataDriven = pooled.dataDriven;
     }
-    if (dataDriven) {
+    if (testMethod.isDataDriven()) {
       count =
           counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger()).incrementAndGet();
     }
@@ -1053,18 +1051,11 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     /** The invocationCount of the method. Each invocation runs as a clone with 1. */
     final int invocationCount;
 
-    /**
-     * Whether the method has a data provider. A clone does not say so: {@code TestNGMethod.clone()}
-     * does not copy it.
-     */
-    final boolean dataDriven;
-
     final AtomicInteger count = new AtomicInteger();
     final Map<Object, AtomicInteger> counter = new ConcurrentHashMap<>();
 
     PooledFailures(ITestNGMethod testMethod) {
       this.invocationCount = testMethod.getInvocationCount();
-      this.dataDriven = testMethod.isDataDriven();
     }
   }
 

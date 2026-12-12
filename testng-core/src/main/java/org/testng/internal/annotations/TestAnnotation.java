@@ -5,7 +5,10 @@ import org.testng.IRetryAnalyzer;
 import org.testng.annotations.CustomAttribute;
 import org.testng.annotations.ITestAnnotation;
 
-/** An implementation of ITest */
+/**
+ * The values of a {@code @Test} annotation. {@link JDK15TagFactory} creates it, and an annotation
+ * transformer can change it.
+ */
 public class TestAnnotation extends TestOrConfiguration implements ITestAnnotation {
 
   private long m_invocationTimeOut = 0;
