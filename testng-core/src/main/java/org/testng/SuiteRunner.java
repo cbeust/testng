@@ -685,7 +685,8 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
 
   @Override
   public String getOutputDirectory() {
-    return ReportPathResolver.path(String.valueOf(outputDir), getName()).toString();
+    return ReportPathResolver.path(Objects.requireNonNullElse(outputDir, "null"), getName())
+        .toString();
   }
 
   @Override

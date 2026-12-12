@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
@@ -34,7 +33,7 @@ public final class ReportPathResolver {
 
   /** Returns a stable path component for a logical suite or test name, including a null name. */
   public static String component(@Nullable String logicalName) {
-    String name = String.valueOf(logicalName);
+    String name = Objects.requireNonNullElse(logicalName, "null");
     if (isPlainComponent(name)) {
       return name;
     }
@@ -72,13 +71,13 @@ public final class ReportPathResolver {
 
   /** Maps a logical name to a report directory without accessing the filesystem. */
   public static Path path(@Nullable String outputDirectory, String logicalName) {
-    return Paths.get(Objects.requireNonNull(outputDirectory, "report output directory"))
+    return Path.of(Objects.requireNonNull(outputDirectory, "report output directory"))
         .resolve(component(logicalName));
   }
 
   /** Rejects a derived report directory that is a link or a non-directory file. */
   public static void validateDirectory(String directory) {
-    validateDirectory(Paths.get(directory));
+    validateDirectory(Path.of(directory));
   }
 
   private static void validateDirectory(Path directory) {
@@ -93,7 +92,7 @@ public final class ReportPathResolver {
 
   private static Path canonicalRoot(String outputDirectory) {
     // Resolve links before parent segments. Lexical normalization can choose a different root.
-    Path root = Paths.get(outputDirectory).toAbsolutePath();
+    Path root = Path.of(outputDirectory).toAbsolutePath();
     Path existing = root;
     Deque<Path> missing = new ArrayDeque<>();
     while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
@@ -120,8 +119,8 @@ public final class ReportPathResolver {
 
   private static boolean isPlainComponent(String name) {
     if (name.isEmpty()
-        || name.equals(".")
-        || name.equals("..")
+        || ".".equals(name)
+        || "..".equals(name)
         || name.regionMatches(true, 0, ENCODED_PREFIX, 0, ENCODED_PREFIX.length())
         || name.endsWith(" ")
         || name.endsWith(".")
@@ -130,10 +129,10 @@ public final class ReportPathResolver {
       return false;
     }
     String base = name.split("\\.", 2)[0].toUpperCase(Locale.ROOT);
-    if (base.equals("CON")
-        || base.equals("PRN")
-        || base.equals("AUX")
-        || base.equals("NUL")
+    if ("CON".equals(base)
+        || "PRN".equals(base)
+        || "AUX".equals(base)
+        || "NUL".equals(base)
         || base.matches("COM[1-9]")
         || base.matches("LPT[1-9]")) {
       return false;
