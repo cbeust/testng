@@ -500,11 +500,12 @@ public class ReportPathSecurityTest {
   public void symbolicLinkBeforeParentSegmentUsesPhysicalOutputRoot() throws Exception {
     Path base = tempDirectory();
     Path nested = Files.createDirectories(base.resolve("other").resolve("nested"));
-    Path physicalOutput = Files.createDirectory(base.resolve("other").resolve("out"));
     Path outside = Files.createDirectory(base.resolve("outside"));
     createSymlinkOrSkip(base.resolve("link"), nested);
-    createSymlinkOrSkip(physicalOutput.resolve("ordinary"), outside);
     Path configuredOutput = base.resolve("link").resolve("..").resolve("out");
+    // Put the child link in the output directory that this filesystem resolves.
+    Path physicalOutput = Files.createDirectories(configuredOutput).toRealPath();
+    createSymlinkOrSkip(physicalOutput.resolve("ordinary"), outside);
 
     assertThatThrownBy(() -> ReportPathResolver.directory(configuredOutput.toString(), "ordinary"))
         .isInstanceOf(TestNGException.class)
