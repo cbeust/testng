@@ -52,10 +52,11 @@ import org.testng.xml.XmlSuite;
 class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
 
   /**
-   * One recorded configuration failure: when it was recorded, and by which thread. An attempt that
-   * retries a failed test method runs on the thread of that attempt, right after it, so "recorded
-   * by my thread, before my mark" is "recorded by the attempt I retry"; what another thread
-   * recorded in the meantime is not.
+   * One recorded configuration failure. It keeps when the failure was recorded, as a sequence
+   * number, and which thread recorded it. A retry of a failed test method runs on the thread of the
+   * attempt that it retries, right after that attempt. So a record that this thread made before the
+   * mark of the retry comes from the attempt that it retries. A record from another thread does
+   * not.
    */
   static final class RecordedFailure {
     final long sequence;
@@ -68,62 +69,92 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * Class failures, keyed by class then instance. Each key keeps the latest record per thread: a
-   * later {@link #setClassInvocationFailure(Class, Object)} on this thread must not erase a failure
-   * another thread still needs a retry to see. The retry filter only asks whether any other thread
-   * recorded, or this thread recorded after the mark, so one record per thread is enough.
+   * The configuration failures of the classes, by class, then by instance, then by thread. Each
+   * thread keeps only its latest record. So a later {@link #setClassInvocationFailure(Class,
+   * Object)} on one thread does not erase the record of another thread, which a retry may still
+   * need. One record for each thread is enough, because the retry check only asks two things: did
+   * another thread record a failure, and did this thread record one after the mark.
    */
   private final Map<Class<?>, Map<Object, Map<Long, RecordedFailure>>> m_classInvocationResults =
       new ConcurrentHashMap<>();
 
-  /** Test methods whose configuration methods have failed, by invocation token. */
+  /**
+   * The test methods whose {@code @BeforeMethod} or {@code @AfterMethod} methods failed or were
+   * skipped, with the CONTINUE policy or when the configuration method has ignoreFailure. Without
+   * those, the record goes on the class instead. For each test method, the map holds a record for
+   * each invocation token, and a shared record when a firstTimeOnly method failed.
+   */
   protected final Map<ITestNGMethod, Map<Object, RecordedFailure>> m_methodInvocationResults =
       new ConcurrentHashMap<>();
 
   /**
-   * Numbers every recorded failure, so that a caller can ask about the failures recorded after a
-   * given point only. See {@link #currentFailureMark()}.
+   * Gives each recorded failure a number, in the order of recording. A caller can then ask only
+   * about the failures recorded after a given point. See {@link #currentFailureMark()}.
    */
   private final AtomicLong m_failureSequence = new AtomicLong();
 
   private final boolean m_continueOnFailedConfiguration;
   private boolean m_hasTestTagLevelFailures = false;
   /**
-   * Test classes whose {@code @BeforeClass} failed, with the instance that failed. The flags that
-   * pick which configuration list {@link #canIgnoreConfigFailure(IClass, ITestNGMethod, Object)}
-   * scans are keyed by the class and instance under test, not the declaring type of the
-   * configuration method: an interface default, a shared superclass, or a sibling {@code @Factory}
-   * instance must not decide another class or instance's lookup.
+   * The test classes whose {@code @BeforeClass} method failed, each with the instances that failed.
+   * {@link #canIgnoreConfigFailure(IClass, ITestNGMethod, Object)} reads it to pick the
+   * configuration methods that it checks. The key is the class under test, not the class that
+   * declares the configuration method. So a failure in an interface default method, in a shared
+   * superclass or in another {@code @Factory} instance does not change the check for another class
+   * or instance.
    */
   private final Map<Class<?>, Set<Object>> m_classesWithClassLevelFailures =
       new ConcurrentHashMap<>();
-  /** Test classes whose {@code @BeforeMethod} failed, with the instance that failed. */
+  /**
+   * The test classes whose {@code @BeforeMethod} method failed, each with the instances that
+   * failed.
+   */
   private final Map<Class<?>, Set<Object>> m_classesWithTestMethodLevelFailures =
       new ConcurrentHashMap<>();
 
-  /** Group failures. Must be synced as the Invoker is accessed concurrently. */
+  /**
+   * The groups whose {@code @BeforeGroups} method failed or was skipped. Many threads use the
+   * invoker at the same time, so the map must be safe for them.
+   */
   private final Map<String, RecordedFailure> m_beforegroupsFailures = new ConcurrentHashMap<>();
 
   /**
-   * firstTimeOnly @BeforeMethod gates, keyed on the configuration, the test method and the test
-   * instance. The worker that claims a gate invokes that configuration; every other worker waits
-   * until that invocation has finished (success or failure) before it continues. Parallel
-   * data-provider workers share the same ITestNGMethod, so a set-only claim would let them start
-   * the test while the firstTimeOnly method is still running.
+   * The gates of the {@code @BeforeMethod(firstTimeOnly = true)} methods. The key is the
+   * configuration method, the test method and the test instance. The worker that claims a gate runs
+   * the configuration method. Each other worker waits until that run ends, with a pass or a
+   * failure, before it goes on. The workers of a parallel data provider share one ITestNGMethod. A
+   * plain set of claims would let them start the test while the firstTimeOnly method still runs.
    */
   private final ConcurrentHashMap<Object, FirstTimeOnlyGate> m_firstTimeOnlyGates =
       new ConcurrentHashMap<>();
 
   /**
-   * Runs after a method-level configuration failure is recorded, before the invocation looks that
-   * record up. Null in production. A test sets it to move the shared invocation count in that
-   * window, which user code cannot reach: listeners fire before the record, and the lookup is the
-   * next thing the invoker does.
+   * A hook for tests. It runs after the invoker records a method-level configuration failure, and
+   * before it looks up that record. It is null outside tests. A test sets it to change the shared
+   * invocation count between those two steps. For a failure, user code cannot run at that point:
+   * the listeners run before the record, and the lookup comes right after it. For a skip, the
+   * configuration listeners run after the record and before the lookup.
    */
   static volatile @Nullable Consumer<ITestNGMethod> afterMethodFailureRecorded;
 
   private final IConfigurationListener internalConfigurationListener;
 
+  /**
+   * Creates a configuration invoker. It reads the configuration failure policy from the suite of
+   * {@code testContext}.
+   *
+   * @param notifier the object that records the results of the {@code <test>}.
+   * @param invokedMethodListeners the {@link IInvokedMethodListener} listeners to run around each
+   *     configuration method.
+   * @param testContext the context of the {@code <test>}.
+   * @param suiteState the record of whether a {@code @BeforeSuite} or {@code @AfterSuite} method
+   *     failed or was skipped.
+   * @param configuration the configuration of the run.
+   * @param internalConfigurationListener the listener of TestNG that keeps the configuration
+   *     results of the {@code <test>}.
+   * @param suiteRunner the suite runner. It gets a call before and after each invocation that runs
+   *     the listeners.
+   */
   public ConfigInvoker(
       ITestResultNotifier notifier,
       Collection<IInvokedMethodListener> invokedMethodListeners,
@@ -145,8 +176,11 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * @return false if this class has successfully run all its @Configuration method or true if at
-   *     least one of these methods failed.
+   * Returns whether a recorded configuration failure applies to this call. It sets no retry mark,
+   * so no failure is left out because of a retry.
+   *
+   * @return {@code true} when a recorded failure or skip of a configuration method applies to this
+   *     call.
    */
   @Override
   public boolean hasConfigurationFailureFor(
@@ -196,7 +230,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     Class<?> cls = testClass.getRealClass();
 
     if (m_suiteState.isFailed()) {
-      // if there were suite level failures, then short circuit here itself and report them.
+      // A @BeforeSuite or @AfterSuite method failed or was skipped. That counts for each caller.
       return true;
     }
 
@@ -204,7 +238,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     boolean hasConfigurationFailures = classConfigurationFailed(cls, instance, ignoredFailureMark);
     if (hasConfigurationFailures) {
       if (annotationFound) {
-        // We were told to ignore failures via the annotation.
+        // A configuration method at the level of the failure has ignoreFailure = true.
         return false;
       }
       if (m_continueOnFailedConfiguration) {
@@ -215,10 +249,10 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       }
       return result;
     }
-    // if method is BeforeClass, currentTestMethod will be null
+    // For a class-level configuration method, such as @BeforeClass, testNGMethod is null.
     if ((m_continueOnFailedConfiguration || annotationFound) && hasConfigFailure(testNGMethod)) {
-      // hasConfigFailure() is false for a null method, and a set of arguments that carries a test
-      // method carries its instance too, so both are present on this branch.
+      // hasConfigFailure() is false for a null method. Arguments that carry a test method also
+      // carry its instance. So both are set on this branch.
       Object tokenInstance = Objects.requireNonNull(instance);
       Object key =
           TestNgMethodUtils.getMethodInvocationToken(
@@ -241,7 +275,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       }
     }
 
-    // check if there are failed @BeforeGroups
+    // Check for a failed or skipped @BeforeGroups method of one of the groups.
     for (String group : groups) {
       if (isRecordedAfter(m_beforegroupsFailures.get(group), ignoredFailureMark)) {
         result = true;
@@ -252,10 +286,9 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * Answers whether a record counts for the caller. A null is no record at all. A record counts
-   * unless it was made before the caller's mark by the caller's own thread: that is what the
-   * attempt the caller retries recorded, and nothing else -- another thread's record in the same
-   * window is not the caller's doing, and counts.
+   * Returns whether a record counts for the caller. A null is no record. A record counts unless the
+   * thread of the caller made it before the mark of the caller. Such a record comes from the
+   * attempt that the caller retries. A record that another thread made in the same time counts.
    *
    * @return true if {@code failure} is a recorded failure that the caller did not ask to ignore
    */
@@ -267,8 +300,11 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * @return whether any of {@code failures} is a recorded failure that the caller did not ask to
-   *     ignore. A null or empty collection is no record at all.
+   * Returns whether one of {@code failures} counts for the caller, as {@link
+   * #isRecordedAfter(RecordedFailure, long)} decides. A null or empty collection has no record.
+   *
+   * @return true if one of {@code failures} is a recorded failure that the caller did not ask to
+   *     ignore
    */
   private static boolean isRecordedAfterAny(
       @Nullable Collection<RecordedFailure> failures, long ignoredFailureMark) {
@@ -284,8 +320,11 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * @return whether {@code failures} holds a record for {@code key} that the caller did not ask to
-   *     ignore. A null key is never recorded; the map cannot be asked about one.
+   * Returns whether {@code failures} holds a record for {@code key} that counts for the caller. The
+   * map does not accept a null key, so a null key has no record.
+   *
+   * @return true if {@code failures} holds a record for {@code key} that the caller did not ask to
+   *     ignore
    */
   private static boolean isRecordedFor(
       Map<Object, Map<Long, RecordedFailure>> failures,
@@ -300,9 +339,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * Filter all the beforeGroups methods and invoke only those that apply to the current test method
+   * Runs the {@code @BeforeGroups} methods that are due before the test method in {@code
+   * arguments}. Then it marks the groups of the test method as done, so that their methods do not
+   * run again.
    *
-   * @param arguments - A {@link GroupConfigMethodArguments} object.
+   * @param arguments the test method, its instance, its parameters and the group methods of the
+   *     {@code <test>}.
    */
   @Override
   public void invokeBeforeGroupsConfigurations(GroupConfigMethodArguments arguments) {
@@ -314,17 +356,15 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
             .getBeforeGroupMethodsForGroup(groups)
             .toArray(new ITestNGMethod[0]);
 
-    //
-    // Invoke the right groups methods
-    //
+    // Run the groups methods that are due.
     if (beforeMethodsArray.length > 0) {
       ITestNGMethod[] filteredConfigurations =
           Arrays.stream(beforeMethodsArray)
               .filter(ConfigInvoker::isGroupLevelConfigurationMethod)
               .toArray(ITestNGMethod[]::new);
       if (filteredConfigurations.length != 0) {
-        // don't pass the IClass or the instance as the method may be external
-        // the invocation must be similar to @BeforeTest/@BeforeSuite
+        // Do not pass the test class. The groups method can be in another class, and the call below
+        // keeps only the methods of the test class when it gets one.
         ConfigMethodArguments configMethodArguments =
             new ConfigMethodArguments.Builder()
                 .usingConfigMethodsAs(filteredConfigurations)
@@ -337,9 +377,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       }
     }
 
-    //
-    // Remove them so they don't get run again
-    //
+    // Mark the groups as done. The workers that wait for them go on, and get no methods.
     arguments.getGroupMethods().removeBeforeGroups(groups);
   }
 
@@ -349,14 +387,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
 
   @Override
   public void invokeAfterGroupsConfigurations(GroupConfigMethodArguments arguments) {
-    // Skip this if the current method doesn't belong to any group
-    // (only a method that belongs to a group can trigger the invocation
-    // of afterGroups methods)
+    // Only a test method in a group can start @AfterGroups methods.
     if (arguments.getTestMethod().getGroups().length == 0) {
       return;
     }
 
-    // Got our afterMethods, invoke them
+    // Get the @AfterGroups methods that are due. Collect their groups, to remove them below.
     Set<String> filteredGroups = new HashSet<>();
     ITestNGMethod[] filteredConfigurations =
         arguments.getGroupMethods().getAfterGroupMethods(arguments.getTestMethod()).stream()
@@ -364,8 +400,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
             .filter(ConfigInvoker::isGroupLevelConfigurationMethod)
             .toArray(ITestNGMethod[]::new);
     if (filteredConfigurations.length != 0) {
-      // don't pass the IClass or the instance as the method may be external
-      // the invocation must be similar to @BeforeTest/@BeforeSuite
+      // Do not pass the test class. The groups method can be in another class, and the call below
+      // keeps only the methods of the test class when it gets one.
       ConfigMethodArguments configMethodArguments =
           new ConfigMethodArguments.Builder()
               .usingConfigMethodsAs(filteredConfigurations)
@@ -378,7 +414,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       invokeConfigurations(configMethodArguments);
     }
 
-    // Remove the groups so they don't get run again
+    // Remove the groups, so that their methods do not run again.
     arguments.getGroupMethods().removeAfterGroups(filteredGroups);
   }
 
@@ -393,15 +429,16 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         TestNgMethodUtils.filterMethods(
             null, arguments.getTestClass(), arguments.getConfigMethods(), SAME_CLASS);
     Object[] parameters = new Object[] {};
-    // GITHUB-2448. The configurations of this call that failed or were skipped, so a teardown that
-    // bypasses earlier failures still honours its own dependsOnMethods.
+    // GITHUB-2448. The configuration methods of this call that failed, were skipped or are
+    // disabled. A method that runs in spite of earlier failures still obeys its own
+    // dependsOnMethods.
     Set<ITestNGMethod> notPassed = new HashSet<>();
 
     for (ITestNGMethod tm : methods) {
       if (null == arguments.getTestClass()) {
         arguments.setTestClass(Utils.requireTestClassOf(tm));
       }
-      // Defaulted just above, so it is set from here on.
+      // Set just above when it was null.
       IClass testClass = Objects.requireNonNull(arguments.getTestClass());
 
       ITestResult testResult = TestResult.newContextAwareTestResult(tm, m_testContext);
@@ -414,13 +451,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         if (inst == null) {
           inst = arguments.getInstance();
         }
-        // Either the configuration method carries its own instance or the caller supplied one.
+        // The configuration method has its own instance, or the caller gives one.
         Class<?> objectClass = Objects.requireNonNull(inst).getClass();
         ConstructorOrMethod method = tm.getConstructorOrMethod();
 
-        // Only run the configuration if
-        // - the test is enabled and
-        // - the Configuration method belongs to the same class or a parent
+        // Run the configuration method only when the @Test of the class of the instance does not
+        // disable that class, or when the method has alwaysRun = true.
         configurationAnnotation = AnnotationHelper.findConfiguration(annotationFinder(), method);
         boolean canProcessMethod =
             MethodHelper.isEnabled(objectClass, annotationFinder())
@@ -437,12 +473,13 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         }
         if (!MethodHelper.isEnabled(configurationAnnotation)) {
           log(3, "Skipping " + Utils.detailedMethodName(tm, true) + " because it is not enabled");
-          // GITHUB-2448. A disabled configuration did not pass, so a method depending on it must
-          // not run either.
+          // GITHUB-2448. A disabled configuration method did not pass. So a method that depends on
+          // it must not run either.
           notPassed.add(tm);
           continue;
         }
-        // GITHUB-1622. The guard is a field read, so it comes before the map walks.
+        // GITHUB-1622. This check only reads fields, so it comes before the checks that search the
+        // maps.
         boolean bypassesFailures =
             MethodHelper.canBypassConfigurationFailure(tm, configurationAnnotation);
         if (bypassesFailures
@@ -461,8 +498,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
               m_configuration.alwaysRunListeners()
                   ? new InvokedMethod(System.currentTimeMillis(), testResult)
                   : null;
-          // Set test result as 'SKIP' in 'beforeConfiguration' & 'beforeInvocation' if
-          // config method is skip.
+          // The listeners see the status SKIP in beforeConfiguration, and in beforeInvocation when
+          // it runs.
           testResult.setStatus(ITestResult.SKIP);
           testResult.setThrowable(ExceptionUtils.getExceptionDetails(m_testContext, inst));
           runConfigurationListeners(testResult, arguments.getTestMethod(), true /* before */);
@@ -473,9 +510,9 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
           if (invokedMethod != null) {
             runInvokedMethodListeners(AFTER_INVOCATION, invokedMethod, testResult);
           }
-          // A skipped setup marks what it would have set up, so the tests that need it are
-          // skipped too. It is not a failure, though: the level flags that decide where a later
-          // class looks for ignoreFailure move for a failure only.
+          // Record the skip on what the method would have set up, so that the tests that need it
+          // are skipped too. A skip is not a failure. So it does not change the level flags that
+          // decide where a later class looks for ignoreFailure.
           recordConfigurationInvocationFailed(
               tm,
               testClass,
@@ -550,8 +587,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * GITHUB-2448. Whether {@code tm} names, through {@code dependsOnMethods}, one of the {@code
-   * notPassed} configurations of the same call.
+   * GITHUB-2448. Returns whether {@code tm} depends, through {@code dependsOnMethods}, on one of
+   * the {@code notPassed} configuration methods of this call.
    */
   private static boolean dependsOnAnyOf(
       ITestNGMethod tm, ITestNGMethod[] methods, Set<ITestNGMethod> notPassed) {
@@ -562,13 +599,19 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         .anyMatch(notPassed::contains);
   }
 
-  /** Effectively invokes a configuration method on all passed in instances. */
-  // TODO: Change this method to be more like invokeMethod() so that we can handle calls to {@code
-  // IInvokedMethodListener} better.
+  /**
+   * Runs one configuration method on {@code targetInstance}, and sets the status of {@code
+   * testResult}. The invoked-method listeners run before and after it. When a listener marks the
+   * result as skipped, the method does not run. In a dry run, the method does not run and the
+   * status is SUCCESS. When the method fails, the status is FAILURE and the exception goes to the
+   * caller.
+   */
+  // TODO: Make this method more like invokeMethod(), so that it handles the calls to
+  // IInvokedMethodListener better.
   private void invokeConfigurationMethod(
       Object targetInstance, ITestNGMethod tm, Object[] params, ITestResult testResult)
       throws InvocationTargetException, IllegalAccessException {
-    // Mark this method with the current thread id
+    // Record the current thread on the method.
     tm.setId(ThreadUtil.currentThreadInfo());
 
     InvokedMethod invokedMethod = new InvokedMethod(System.currentTimeMillis(), testResult);
@@ -579,7 +622,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       ((IInvocationStatus) tm).setInvokedAt(invokedMethod.getDate());
     }
     if (testResult.getStatus() == ITestResult.SKIP) {
-      // There was a skip marked by the listener invocation.
+      // A listener marked the result as skipped.
       testResult.setEndMillis(System.currentTimeMillis());
       Reporter.setCurrentTestResult(testResult);
       runInvokedMethodListeners(AFTER_INVOCATION, invokedMethod, testResult);
@@ -664,7 +707,10 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     }
   }
 
-  /** Marks the current <code>TestResult</code> as skipped and invokes the listeners. */
+  /**
+   * Records what the skipped configuration method leaves behind, marks {@code testResult} as
+   * skipped, and runs the configuration listeners for the end of the method.
+   */
   private void handleConfigurationSkip(
       ITestNGMethod tm,
       ITestResult testResult,
@@ -730,10 +776,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     testResult.setStatus(ITestResult.FAILURE);
     runConfigurationListeners(testResult, currentTestMethod, false /* after */);
 
-    //
-    // If in TestNG mode, need to take a look at the annotation to figure out
-    // what kind of @Configuration method we're dealing with
-    //
+    // The annotation tells which kind of configuration method failed. Record the failure for
+    // that kind.
     if (null != annotation) {
       recordConfigurationInvocationFailed(
           tm,
@@ -760,10 +804,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * Claims a firstTimeOnly configuration so this worker invokes it, or waits until the owner has
-   * finished. Non-firstTimeOnly methods return {@code null} and should still run.
+   * Claims the gate of a firstTimeOnly configuration method for this worker, or waits until the
+   * worker that claimed it is done. The gate is for one test method and one test instance.
    *
-   * @return the gate this worker must complete, or {@code null} when this worker should not invoke
+   * @return the gate that this worker must complete after it runs the method, or {@code null} when
+   *     this worker must not run it. It also returns {@code null} when {@code config} is not a
+   *     firstTimeOnly method, so call it only for a firstTimeOnly method.
    */
   private @Nullable FirstTimeOnlyGate claimFirstTimeOnlyExecution(
       ITestNGMethod config, ITestNGMethod testMethod) {
@@ -789,7 +835,10 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         IInstanceIdentity.getInstanceId(testMethod));
   }
 
-  /** One-shot barrier for a firstTimeOnly configuration on a given test instance. */
+  /**
+   * A gate that lets one worker run a firstTimeOnly configuration method for one test method and
+   * test instance. The other workers wait until that run is done. The gate cannot be used again.
+   */
   private static final class FirstTimeOnlyGate {
     private final AtomicBoolean claimed = new AtomicBoolean();
     private final CountDownLatch done = new CountDownLatch(1);
@@ -821,7 +870,13 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     }
   }
 
-  /** @return true if this class or a parent class failed to initialize. */
+  /**
+   * Returns whether a class-level failure record counts for the caller. For {@code cls} itself, a
+   * record for any instance counts. For a superclass or an interface of {@code cls}, only a record
+   * for {@code instance}, or for no instance, counts.
+   *
+   * @return true if a configuration failure of {@code cls} or of one of its supertypes counts
+   */
   private boolean classConfigurationFailed(
       Class<?> cls, @Nullable Object instance, long ignoredFailureMark) {
     return m_classInvocationResults.entrySet().stream()
@@ -862,8 +917,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     }
     Map<Object, RecordedFailure> instances =
         m_methodInvocationResults.computeIfAbsent(method, k -> new ConcurrentHashMap<>());
-    // Both come from one set of arguments, and a set that carries a test method carries its
-    // instance too, so a non-null method means a non-null instance.
+    // Both come from one set of arguments. Arguments that carry a test method also carry its
+    // instance. So the instance is not null here.
     Object tokenInstance = Objects.requireNonNull(instance);
     instances.put(
         TestNgMethodUtils.getMethodInvocationToken(tokenInstance, invocationCount, parameterIndex),
@@ -890,13 +945,16 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   }
 
   /**
-   * Records what a configuration method that did not run leaves behind: the class, test method or
-   * groups it would have set up, so that what needs it is skipped.
+   * Records a configuration method that failed or was skipped. The record goes on the scope of the
+   * method: the suite, the classes of a {@code <test>}, a class, a test method, or the groups of a
+   * before-groups method. The methods in that scope can then be skipped. A failed or skipped
+   * after-groups method leaves no record.
    *
    * @param failed true if the method failed, or skipped itself with a {@link
-   *     org.testng.SkipException}; false if it was skipped for an earlier failure. Only a failure
-   *     moves the level flags {@link #canIgnoreConfigFailure(IClass, ITestNGMethod, Object)} reads:
-   *     a skip in one class must not change where a later class looks for {@code ignoreFailure}.
+   *     org.testng.SkipException}. False if it was skipped because of an earlier failure. Only a
+   *     failure changes the level flags that {@link #canIgnoreConfigFailure(IClass, ITestNGMethod,
+   *     Object)} reads. A skip in one class must not change where a later class looks for {@code
+   *     ignoreFailure}.
    */
   private void recordConfigurationInvocationFailed(
       ITestNGMethod tm,
@@ -908,12 +966,11 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       boolean failed,
       int parameterIndex,
       int invocationCount) {
-    // If beforeTestClass or afterTestClass failed, mark either the config method's
-    // entire class as failed, or the class under tests as failed, depending on
-    // the configuration failure policy
+    // For @BeforeClass or @AfterClass, record the class of the configuration method. With the
+    // CONTINUE policy, or with ignoreFailure, record the class under test instead.
     if (annotation.getBeforeTestClass() || annotation.getAfterTestClass()) {
-      // tm is the configuration method, and currentTestMethod is null for BeforeClass
-      // methods, so we need testClass
+      // currentTestMethod is null for a @BeforeClass method, so the class under test comes from
+      // testClass.
       Class<?> clazzToUse = tm.getRealClass();
       if (m_continueOnFailedConfiguration || annotation.isIgnoreFailure()) {
         clazzToUse = testClass.getRealClass();
@@ -924,14 +981,15 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       }
     }
 
-    // If before/afterTestMethod failed, mark either the config method's entire
-    // class as failed, or just the current test method as failed, depending on
-    // the configuration failure policy
+    // For @BeforeMethod or @AfterMethod, record the test method with the CONTINUE policy, or when
+    // the configuration method has ignoreFailure. Otherwise record the class of the configuration
+    // method.
     else if (annotation.getBeforeTestMethod() || annotation.getAfterTestMethod()) {
       if (m_continueOnFailedConfiguration || canIgnoreConfigFailure(tm)) {
         setMethodInvocationFailure(currentTestMethod, instance, parameterIndex, invocationCount);
-        // A skip after an earlier row-specific failure is not itself a shared failure. Recording
-        // one here would make every other row skip under CONTINUE.
+        // Record a shared failure only for a firstTimeOnly method that failed. A skip after a
+        // failure of one row is not a shared failure. A record here would skip the other rows
+        // under CONTINUE.
         if (failed
             && instance != null
             && currentTestMethod != null
@@ -947,14 +1005,14 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       }
     }
 
-    // If beforeSuite or afterSuite failed, mark *all* the classes as failed
-    // for configurations.  At this point, the entire Suite is screwed
+    // For @BeforeSuite or @AfterSuite, mark the suite as failed. Each later check then reports a
+    // failure.
     else if (annotation.getBeforeSuite() || annotation.getAfterSuite()) {
       m_suiteState.failed();
     }
 
-    // beforeTest or afterTest:  mark all the classes in the same
-    // <test> stanza as failed for configuration
+    // For @BeforeTest or @AfterTest, record the class of the configuration method. Also record
+    // each class of each <test> of the suite that lists that class.
     else if (annotation.getBeforeTest() || annotation.getAfterTest()) {
       setClassInvocationFailure(tm.getRealClass(), instance);
       XmlClass[] classes = ClassHelper.findClassesInSameTest(tm.getRealClass(), suite);
@@ -986,12 +1044,9 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
   private Map<Object, Map<Long, RecordedFailure>> getInvocationResults(IClass testClass) {
     Class<?> cls = testClass.getRealClass();
     Map<Object, Map<Long, RecordedFailure>> set = null;
-    // We need to continuously search till either our Set is not null (or) till we reached
-    // Object class because it is very much possible that the test method is residing in a child
-    // class
-    // and maybe the parent method has configuration methods which may have had a failure
-    // So lets walk up the inheritance tree until either we find failures or till we
-    // reached the Object class.
+    // Walk up from the class under test towards Object, and stop at the first class with a
+    // record. The test method can be in a subclass, while the failed configuration method is in a
+    // superclass.
     while (!cls.equals(Object.class)) {
       set = m_classInvocationResults.get(cls);
       if (set != null) {
@@ -1000,10 +1055,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       cls = cls.getSuperclass();
     }
     if (set == null) {
-      // This should never happen because we have walked up all the way till Object class
-      // and yet found no failures, but our logic indicates that there was a failure somewhere up
-      // the
-      // inheritance order. We don't know what to do at this point.
+      // The caller saw a record for this class or a supertype, and records are not removed. So
+      // reaching this point means a bug in TestNG.
       throw new IllegalStateException("No failure logs for " + testClass.getRealClass());
     }
     return set;
@@ -1029,26 +1082,28 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     boolean hasClassLevelFailures =
         hasLevelFailure(m_classesWithClassLevelFailures, realClass, instance);
     ITestNGMethod[] methods = new ITestNGMethod[] {};
-    if (configMethod == null) { // We are dealing with a test method that is doing the checking
-      // First check if there were any @BeforeMethods that had the isIgnoreFailure flag.
+    if (configMethod == null) { // A test method asks.
+      // Pick the level of the failure, from the narrowest: @BeforeMethod, then @BeforeClass, then
+      // @BeforeTest.
       if (hasTestMethodLevelFailures) {
         methods = tc.getBeforeTestMethods();
       } else if (hasClassLevelFailures) {
-        // If no @BeforeMethod were found, then we move to @BeforeClass
+        // No @BeforeMethod failure: check the @BeforeClass methods.
         methods = tc.getBeforeClassMethods();
       } else if (m_hasTestTagLevelFailures) {
-        // If no @BeforeClass were found, then we move to @BeforeTest
+        // No @BeforeClass failure either: check the @BeforeTest methods.
         methods = tc.getBeforeTestConfigurationMethods();
       }
-    } else { // We are dealing with a config method that is doing the checking
-      // First check if there were any @BeforeTest that had the isIgnoreFailure flag.
+    } else { // A configuration method asks.
+      // Pick the level of the failure, from the widest: @BeforeTest, then @BeforeClass, then
+      // @BeforeMethod.
       if (m_hasTestTagLevelFailures) {
         methods = tc.getBeforeTestConfigurationMethods();
       } else if (hasClassLevelFailures) {
-        // if no @BeforeTest were found, then we move to @BeforeClass
+        // No @BeforeTest failure: check the @BeforeClass methods.
         methods = tc.getBeforeClassMethods();
       } else if (hasTestMethodLevelFailures) {
-        // if no @BeforeClass were found, then we move to @BeforeMethod
+        // No @BeforeClass failure either: check the @BeforeMethod methods.
         methods = tc.getBeforeTestMethods();
       }
     }

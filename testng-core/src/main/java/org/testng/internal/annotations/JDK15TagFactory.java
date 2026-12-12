@@ -37,12 +37,28 @@ import org.testng.internal.Utils;
 import org.testng.internal.collections.Ints;
 import org.testng.log4testng.Logger;
 
-/**
- * This class creates implementations of IAnnotations based on the JDK5 annotation that was found on
- * the Java element.
- */
+/** Creates the {@link IAnnotation} object that holds the values of a Java annotation. */
 public class JDK15TagFactory {
 
+  /**
+   * Creates the object for a Java annotation that TestNG found.
+   *
+   * <p>For {@code @Test}, the groups, the group dependencies and the method dependencies also get
+   * the values of the {@code @Test} on {@code cls} and on each of its superclasses. When the data
+   * provider class or the description has its default value, TestNG takes the value from the
+   * nearest {@code @Test} on {@code cls} or a superclass that sets it.
+   *
+   * @param cls the class to read the class-level values from.
+   * @param method the method that TestNG reads the annotation for, or {@code null}. The annotation
+   *     can come from {@code cls} instead of the method, for example the {@code @Test} of the class
+   *     that runs an inherited method. A data provider needs the method, because a data provider
+   *     with no name takes the name of its method.
+   * @param a the Java annotation.
+   * @param annotationClass the TestNG type to create, for example {@code ITestAnnotation}.
+   * @return the object, or {@code null} when {@code a} is {@code null}.
+   * @throws TestNGException when {@code a} is not {@code null} and {@code annotationClass} is not a
+   *     type that TestNG supports.
+   */
   public <A extends IAnnotation> @Nullable A createTag(
       Class<?> cls, @Nullable Method method, Annotation a, Class<A> annotationClass) {
     IAnnotation result = null;
@@ -591,9 +607,9 @@ public class JDK15TagFactory {
   }
 
   /**
-   * This interface is used to calculate the default value for various annotation return types. This
-   * is used when looking for an annotation in a hierarchy. We can't use null as a default since
-   * annotation don't allow nulls, so each type has a different way of defining its own default.
+   * Tells whether a value is the default value of an annotation element. An annotation element
+   * cannot be {@code null}, so each type has its own default. The search through the class
+   * hierarchy uses it to know when to look further.
    */
   interface Default<T> {
     boolean isDefault(@Nullable T t);
@@ -604,9 +620,10 @@ public class JDK15TagFactory {
   private static final Default<String> DEFAULT_STRING = Utils::isStringEmpty;
 
   /**
-   * Find the value of an annotation, starting with the annotation found on the method, then the
-   * class and then parent classes until we either find a non-default value or we reach the top of
-   * the hierarchy (Object).
+   * Returns {@code methodValue}, the value of the annotation that TestNG found, unless it is the
+   * default value. When it is the default value, it returns the value of the nearest annotation on
+   * {@code cls} or a superclass that does not have the default value. It returns {@code null} when
+   * it finds none.
    */
   @SuppressWarnings("unchecked")
   private <T> @Nullable T findInherited(
@@ -616,12 +633,12 @@ public class JDK15TagFactory {
       String methodName,
       Default<T> def) {
 
-    // Look on the method first and return right away if the annotation is there
+    // Use the value of the annotation that TestNG found when it is not the default value.
     if (!def.isDefault(methodValue)) {
       return methodValue;
     }
 
-    // Not found, look on the class and then up the hierarchy
+    // Otherwise, look at the class and then at each superclass.
     while (cls != null && cls != Object.class) {
       Annotation annotation = AnnotationHelper.getAnnotationFromClass(cls, annotationClass);
       if (annotation != null) {
@@ -637,10 +654,10 @@ public class JDK15TagFactory {
   }
 
   /**
-   * Find the value of a String[] annotation. The difference with the findInherited method above is
-   * that TestNG aggregates String[] values across hierarchies. For example, of the method
-   * annotation has { "a", "b" } and the class has { "c" }, the returned value will be { "a", "b",
-   * "c" }.
+   * Returns the values of a {@code String[]} element of the {@code @Test} on {@code cls} and on
+   * each of its superclasses, in that order. Unlike {@link #findInherited}, it collects the values
+   * of all the classes. For example, when the class has {@code {"c"}} and its superclass has {@code
+   * {"d"}}, the result is {@code {"c", "d"}}.
    */
   private String[] findInheritedStringArray(Class<?> cls, String methodName) {
     if (null == cls) {
@@ -664,7 +681,7 @@ public class JDK15TagFactory {
   private @Nullable Object invokeMethod(Annotation test, String methodName) {
     Object result = null;
     try {
-      // Note:  we should cache methods already looked up
+      // Each call looks up the method again. A cache could avoid that.
       Method m = test.annotationType().getMethod(methodName);
       result = m.invoke(test);
     } catch (Exception e) {

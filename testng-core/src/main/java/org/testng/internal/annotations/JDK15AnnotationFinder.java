@@ -43,7 +43,30 @@ import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.collections.Pair;
 
-/** This class implements IAnnotationFinder with JDK5 annotations */
+/**
+ * The annotation finder that TestNG uses. It reads the TestNG annotations of a class, a method or a
+ * constructor, and returns each one as an {@link IAnnotation} object. It also reads the {@link
+ * TestInstance} and {@link Optional} annotations of parameters.
+ *
+ * <p>The finder keeps each object that it creates. A later lookup with the same key returns the
+ * kept object. The key depends on the lookup:
+ *
+ * <ul>
+ *   <li>A lookup on a method or a constructor uses the annotation and that method or constructor.
+ *       The class that the caller names is not part of the key. A test method with no annotation of
+ *       its own gets the annotation of the class of its test instance, with that method in the key.
+ *   <li>A lookup on a class uses the annotation and the class that the caller names. So a class
+ *       that gets the annotation from a superclass gets its own object.
+ *   <li>A lookup of {@link Listeners} on the interfaces of a class uses only the annotation. So all
+ *       the classes that implement the interface get the same object.
+ * </ul>
+ *
+ * <p>When the transformer is enabled, the finder passes each new object to it before it keeps the
+ * object. The transformer can change only the {@link Test}, configuration, {@link DataProvider},
+ * {@link Factory} and {@link Listeners} annotations. A lookup on a class, or on the interfaces of a
+ * class, also passes the object to the transformer at each call. So the transformer gets the object
+ * twice at the first of these calls, and once at each later call (GITHUB-2730).
+ */
 public class JDK15AnnotationFinder implements IAnnotationFinder {
 
   private final JDK15TagFactory m_tagFactory = new JDK15TagFactory();
@@ -53,6 +76,12 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
 
   private final IAnnotationTransformer m_transformer;
 
+  /**
+   * Creates the finder.
+   *
+   * @param transformer the transformer that can change the {@link Test}, configuration, {@link
+   *     DataProvider}, {@link Factory} and {@link Listeners} annotations that the finder reads.
+   */
   public JDK15AnnotationFinder(IAnnotationTransformer transformer) {
     m_transformer = transformer;
     m_annotationMap.put(IListenersAnnotation.class, Listeners.class);
@@ -62,7 +91,7 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
     m_annotationMap.put(IParametersAnnotation.class, Parameters.class);
     m_annotationMap.put(ITestAnnotation.class, Test.class);
     m_annotationMap.put(IIgnoreAnnotation.class, Ignore.class);
-    // internal
+    // The internal types of the configuration annotations.
     m_annotationMap.put(IBeforeSuite.class, BeforeSuite.class);
     m_annotationMap.put(IAfterSuite.class, AfterSuite.class);
     m_annotationMap.put(IBeforeTest.class, BeforeTest.class);
@@ -77,9 +106,10 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
 
   private <A extends Annotation> @Nullable A findAnnotationInSuperClasses(
       Class<?> cls, Class<A> a) {
-    // Hack for @Listeners: we don't look in superclasses for this annotation
-    // because inheritance of this annotation causes aggregation instead of
-    // overriding
+    // Do not walk the superclasses for @Listeners. The listeners of a superclass add to those of
+    // the class, so TestListenerHelper.findAllListeners walks the superclasses itself.
+    // @Listeners is @Inherited, so a class with no @Listeners still gets the nearest one of a
+    // superclass here.
     if (a.equals(org.testng.annotations.Listeners.class)) {
 
       return AnnotationHelper.getAnnotationFromClass(cls, a);

@@ -3,18 +3,19 @@ package org.testng.internal.collections;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
 import java.util.Iterator;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.Utils;
 
 /**
- * A {@link CloseableIterator} that delegates iteration to another {@link Iterator} and, on {@link
- * #close()}, releases an optional resource (for example the {@link java.util.stream.Stream} the
- * delegate was derived from). When no resource is supplied, {@link #close()} is a no-op.
+ * An iterator that reads its elements from another iterator, and closes a resource on {@link
+ * #close()}. TestNG wraps the result of each data provider in one. For a data provider that returns
+ * a {@link java.util.stream.Stream}, the resource is that stream.
  *
- * <p>The iterator is consumed lazily; the backing resource is only released when {@link #close()}
- * is called, so a data provider that returns a resource-backed {@code Stream} keeps that resource
- * open for exactly as long as the rows are being pulled.
+ * <p>The iterator reads one element from the other iterator for each call to {@link #next()}. The
+ * resource stays open until a caller calls {@link #close()}. Reading the last element does not
+ * close it. When there is no resource, {@link #close()} does nothing.
  */
 public class ResourceAwareIterator<T extends @Nullable Object> implements CloseableIterator<T> {
 
@@ -23,9 +24,11 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
   private boolean closed;
 
   /**
-   * @param delegate the iterator that actually produces the elements.
-   * @param resource the resource to release on {@link #close()}, or {@code null} if there is
-   *     nothing to release.
+   * Creates an iterator that reads from {@code delegate} and closes {@code resource}.
+   *
+   * @param delegate the iterator that gives the elements.
+   * @param resource the resource to close on {@link #close()}, or {@code null} when there is
+   *     nothing to close.
    */
   public ResourceAwareIterator(Iterator<? extends T> delegate, @Nullable AutoCloseable resource) {
     this.delegate = delegate;
@@ -33,15 +36,24 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
   }
 
   /**
-   * Builds a {@link CloseableIterator} of {@code Object[]} rows from the iterator produced by a
-   * lazily-loaded data provider (either an {@code Iterator} or a {@code Stream}). The declared
-   * generic return type is inspected to decide whether each element is already an {@code Object[]}
-   * row or a single value that needs to be wrapped into one.
+   * Creates an iterator of rows for a data provider that returns an {@code Iterator} or a {@code
+   * Stream}. The declared return type of the data provider decides the shape of each row:
    *
-   * @param iterator the iterator produced by the data provider.
+   * <ul>
+   *   <li>When the return type has no type argument, each element is a row as it is.
+   *   <li>When the first type argument is an array of objects, such as {@code Object[]} or {@code
+   *       T[]}, each element is a row as it is.
+   *   <li>For any other first type argument, each element becomes a row with one value. So for
+   *       {@code Stream<List<Object[]>>}, each list is one value. A wildcard such as {@code ?
+   *       extends Object[]} also counts as another type, so each array becomes one value
+   *       (GITHUB-3735).
+   * </ul>
+   *
+   * @param iterator the iterator that the data provider returns, or the iterator of its stream.
    * @param returnType the declared generic return type of the data provider method.
-   * @param resource the resource to release on {@link #close()} (typically the {@code Stream} the
-   *     iterator was derived from), or {@code null} if there is nothing to release.
+   * @param resource the resource to close on {@link #close()}, such as the stream that {@code
+   *     iterator} reads, or {@code null} when there is nothing to close.
+   * @return an iterator of rows.
    */
   public static CloseableIterator<Object @Nullable []> forDataProvider(
       Iterator<Object> iterator, Type returnType, @Nullable AutoCloseable resource) {
@@ -52,15 +64,14 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
   private static Iterator<? extends Object @Nullable []> toObjectArrayIterator(
       Iterator<Object> iterator, Type returnType) {
     if (!(returnType instanceof ParameterizedType)) {
-      // Raw Iterator/Stream, we expect the user to provide rows of the expected shape.
+      // A raw Iterator or Stream. The data provider must give rows of the right shape.
       return (Iterator<Object @Nullable []>) (Iterator<?>) iterator;
     }
 
-    // Inspect only the direct element type of the Iterator/Stream. Each element is treated as an
-    // already-formed Object[] row only when that element type is itself a reference (non-primitive)
-    // array; otherwise every element is wrapped into a single-element row. This keeps, for example,
-    // Stream<List<Object[]>> being delivered as one List<Object[]> parameter rather than being
-    // mistaken for a row of Object[].
+    // Read only the first type argument of the declared return type. An element is a row as it is
+    // when that type is an array of objects, not of primitives. Any other element becomes a row
+    // with one value. So a Stream<List<Object[]>> gives one List<Object[]> value for each row,
+    // and not a row of Object[] values.
     Type elementType = ((ParameterizedType) returnType).getActualTypeArguments()[0];
     if (isObjectArrayRow(elementType)) {
       return (Iterator<Object @Nullable []>) (Iterator<?>) iterator;
@@ -69,11 +80,15 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
   }
 
   private static boolean isObjectArrayRow(Type elementType) {
+    if (elementType instanceof WildcardType) {
+      // A wildcard such as ? extends Object[] has the type of its upper bound.
+      return isObjectArrayRow(((WildcardType) elementType).getUpperBounds()[0]);
+    }
     if (elementType instanceof Class) {
       Class<?> clazz = (Class<?>) elementType;
       return clazz.isArray() && !clazz.getComponentType().isPrimitive();
     }
-    // A generic array type such as T[] is also a reference-array row.
+    // A generic array type such as T[] is also an array of objects.
     return elementType instanceof GenericArrayType;
   }
 
@@ -101,8 +116,9 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
     try {
       resource.close();
     } catch (Exception e) {
-      // Closing happens during clean-up, after the data has already been consumed, so a failure
-      // here must never mask the outcome of the test(s) that used this data provider.
+      // An exception from close only logs a warning, so that it does not change the result of a
+      // test that used the rows. An Error still goes to the caller, and stops the run
+      // (GITHUB-3737).
       Utils.warn("Failed to close the resource backing a data provider: " + e);
     }
   }
