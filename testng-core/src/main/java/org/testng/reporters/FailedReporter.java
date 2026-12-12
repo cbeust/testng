@@ -251,6 +251,13 @@ public class FailedReporter implements IReporter {
     xmlTest.setIncludedGroups(srcXmlTest.getIncludedGroups());
     xmlTest.setExcludedGroups(srcXmlTest.getExcludedGroups());
     xmlTest.setParallel(srcXmlTest.getParallel());
+    // The time-out of a <test> applies to each of its methods. Without it, a method that failed
+    // because it timed out would pass when testng-failed.xml runs it again. The copy of the suite
+    // already holds the time-out of the suite.
+    String timeOut = srcXmlTest.getTimeOut();
+    if (timeOut != null && !timeOut.equals(srcXmlTest.getSuite().getTimeOut())) {
+      xmlTest.setTimeOut(Long.parseLong(timeOut));
+    }
     xmlTest.setParameters(srcXmlTest.getLocalParameters());
     List<XmlClass> xmlClasses = createXmlClasses(methods, srcXmlTest);
     xmlTest.setXmlClasses(xmlClasses);

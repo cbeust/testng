@@ -14,6 +14,7 @@ import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
+import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 import test.SimpleBaseTest;
@@ -30,6 +31,7 @@ import test.failedreporter.issue1297.straightforward.FailureSample;
 import test.failedreporter.issue2940.DependsOnGroupsDataProviderSample;
 import test.failedreporter.issue2940.DependsOnGroupsNestedClosureSample;
 import test.failedreporter.issue2940.DependsOnGroupsPassedMemberSample;
+import test.failedreporter.timeout.TestTimeOutSample;
 
 public class FailedReporterTest extends SimpleBaseTest {
   public static final String DEPENDENCY_GROUP = "failed";
@@ -183,6 +185,23 @@ public class FailedReporterTest extends SimpleBaseTest {
         Arrays.asList("baseSetup", "setup", "passedMember", "failedMember", "skippedDependent"));
     assertThat(tla.getFailedTests()).isEmpty();
     assertThat(tla.getSkippedTests()).isEmpty();
+  }
+
+  @Test
+  public void testRerunOfATimedOutMethodKeepsTheTimeOutOfItsTest() {
+    XmlSuite suite = createXmlSuite("timeout_suite");
+    XmlTest xmlTest = createXmlTest(suite, "timeout_test", TestTimeOutSample.class);
+    xmlTest.setTimeOut(200);
+    TestNG tng = create(mTempDirectory.toPath(), suite);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    runAssertions(mTempDirectory, new String[] {"200"}, "time-out=\"%s\"");
+
+    TestListenerAdapter tla = rerunFailedXml();
+    assertTestResultsEqual(tla.getFailedTests(), Collections.singletonList("slow"));
+    assertThat(tla.getFailedTests().get(0).getThrowable())
+        .isInstanceOf(ThreadTimeoutException.class);
+    assertThat(tla.getPassedTests()).isEmpty();
   }
 
   @Test(description = "github-1297")
