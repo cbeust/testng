@@ -23,6 +23,9 @@ public class InvokeMethodRunnable implements Callable<Boolean> {
    */
   private volatile long m_executionStartMillis = -1;
 
+  /** Set when TestNG stops waiting for this call, after which no invocation starts. */
+  private volatile boolean m_stopped;
+
   public InvokeMethodRunnable(
       ITestNGMethod thisMethod,
       Object instance,
@@ -80,21 +83,25 @@ public class InvokeMethodRunnable implements Callable<Boolean> {
   @Override
   public Boolean call() throws Exception {
     m_executionStartMillis = System.currentTimeMillis();
-    // TestInvoker counts this call once when it has the result, on time or not, as it counts an
-    // invocation without a time-out. Counting it here too made every timed invocation count twice.
+    // This method does not change the invocation count. TestInvoker counts the invocations when it
+    // has the result, so an invocation that ends after the time-out cannot change the count.
     boolean flag = true;
     if (m_method.getInvocationTimeOut() > 0) {
-      // All the invocations run in this one call, so each invocation after the first counts here.
-      for (int i = 0; flag && i < m_method.getInvocationCount(); i++) {
-        if (i > 0) {
-          m_method.incrementCurrentInvocationCount();
-        }
+      for (int i = 0; flag && !m_stopped && i < m_method.getInvocationCount(); i++) {
         flag = runOne();
       }
     } else {
       flag = runOne();
     }
     return flag;
+  }
+
+  /**
+   * Lets no other invocation of this call start. TestNG calls it when the time-out expires and it
+   * stops waiting for this call.
+   */
+  public void stop() {
+    m_stopped = true;
   }
 
   public static class TestNGRuntimeException extends RuntimeException {

@@ -23,4 +23,9 @@ public class TimedInvocationsSample {
     @Test(threadPoolSize = 2, invocationCount = 4, timeOut = 10_000)
     public void f() {}
   }
+
+  public static class WithInvocationTimeOutOnAThreadPool {
+    @Test(threadPoolSize = 2, invocationCount = 4, invocationTimeOut = 10_000)
+    public void f() {}
+  }
 }
