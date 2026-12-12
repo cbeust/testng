@@ -637,7 +637,10 @@ public class TestNG {
    *     from {@link #classesOfCommandLineTests()}.
    */
   private void excludePlacedClassesFromCommandLinePackages(Set<String> placedBeforeAlteration) {
-    if (m_commandLineTestPackages.isEmpty() || placedBeforeAlteration.isEmpty()) {
+    List<XmlSuite> commandLineSuites = m_cmdlineSuites;
+    if (commandLineSuites == null
+        || m_commandLineTestPackages.isEmpty()
+        || placedBeforeAlteration.isEmpty()) {
       return;
     }
     Set<String> placed = classesOfCommandLineTests();
@@ -645,8 +648,44 @@ public class TestNG {
     if (placed.isEmpty()) {
       return;
     }
+    Set<XmlPackage> changedPackages = Collections.newSetFromMap(new IdentityHashMap<>());
     for (XmlPackage xmlPackage : m_commandLineTestPackages) {
-      xmlPackage.getXmlClasses().removeIf(c -> placed.contains(c.getName()));
+      if (xmlPackage.getXmlClasses().removeIf(c -> placed.contains(c.getName()))) {
+        changedPackages.add(xmlPackage);
+      }
+    }
+    if (changedPackages.isEmpty()) {
+      return;
+    }
+    // A package exclusion lives in memory. Freeze the complete selection of an affected test
+    // so XML reload keeps it. Promoting one package alone would give it priority over earlier
+    // packages and lose their class settings.
+    for (XmlSuite suite : commandLineSuites) {
+      List<XmlPackage> suitePackages = suite.getPackages();
+      boolean freezeSuitePackages = suitePackages.stream().anyMatch(changedPackages::contains);
+      for (XmlTest test : suite.getTests()) {
+        if (!freezeSuitePackages
+            && test.getXmlPackages().stream().noneMatch(changedPackages::contains)) {
+          continue;
+        }
+        List<XmlPackage> packages = new ArrayList<>(suitePackages);
+        packages.addAll(test.getXmlPackages());
+        Set<String> named = new HashSet<>();
+        List<XmlClass> classes = new ArrayList<>(test.getXmlClasses());
+        classes.forEach(c -> named.add(c.getName()));
+        for (XmlPackage xmlPackage : packages) {
+          for (XmlClass xmlClass : xmlPackage.getXmlClasses()) {
+            if (named.add(xmlClass.getName())) {
+              classes.add(xmlClass);
+            }
+          }
+        }
+        test.setXmlClasses(classes);
+        test.setXmlPackages(new ArrayList<>());
+      }
+      if (freezeSuitePackages) {
+        suite.setXmlPackages(new ArrayList<>());
+      }
     }
   }
 
