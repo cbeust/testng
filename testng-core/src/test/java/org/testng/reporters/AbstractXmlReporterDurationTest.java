@@ -2,10 +2,12 @@ package org.testng.reporters;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.text.SimpleDateFormat;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Properties;
 import org.testng.annotations.Test;
-import org.testng.util.TimeUtils;
+import org.testng.internal.RuntimeBehavior;
 
 /**
  * What {@code started-at}, {@code finished-at} and {@code duration-ms} are computed from in
@@ -27,15 +29,13 @@ public class AbstractXmlReporterDurationTest {
   public void theTimestampsAreTheStartAndTheEndInTheConfiguredFormat() {
     XMLReporterConfig config = new XMLReporterConfig();
     Properties attributes = durationAttributes();
+    SimpleDateFormat format = new SimpleDateFormat(config.getTimestampFormat(), Locale.ENGLISH);
+    format.setTimeZone(RuntimeBehavior.getTimeZone());
 
     assertThat(attributes.getProperty(XMLReporterConfig.ATTR_STARTED_AT))
-        .isEqualTo(
-            TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
-                START_MILLIS, config.getTimestampFormat()));
+        .isEqualTo(format.format(START_MILLIS));
     assertThat(attributes.getProperty(XMLReporterConfig.ATTR_FINISHED_AT))
-        .isEqualTo(
-            TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
-                END_MILLIS, config.getTimestampFormat()));
+        .isEqualTo(format.format(END_MILLIS));
   }
 
   /** A test that started and never ended is reported as lasting no time, not as a negative one. */

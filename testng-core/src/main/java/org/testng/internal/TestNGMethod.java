@@ -225,7 +225,10 @@ public class TestNGMethod extends BaseTestMethod {
     clone.setParameterInvocationCount(getParameterInvocationCount());
     clone.setInvocationCount(getInvocationCount());
     clone.m_successPercentage = getSuccessPercentage();
+    clone.isDataDriven = isDataDriven();
     clone.setTimeOut(getTimeOut());
+    clone.setInvocationTimeOut(getInvocationTimeOut());
+    clone.setIgnoreMissingDependencies(ignoreMissingDependencies());
     clone.setRetryAnalyzerClass(getRetryAnalyzerClass());
     clone.setSkipFailedInvocations(skipFailedInvocations());
     clone.setInvocationNumbers(getInvocationNumbers());

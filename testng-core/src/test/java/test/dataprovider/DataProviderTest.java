@@ -1,6 +1,7 @@
 package test.dataprovider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -89,6 +90,8 @@ import test.dataprovider.issue3290.StreamOfListRowsDataProviderSample;
 import test.dataprovider.issue3290.StreamRetryDataProviderSample;
 import test.dataprovider.issue3290.ThrowingAfterExecutionListener;
 import test.dataprovider.issue3290.UnsupportedReturnTypeDataProviderSample;
+import test.dataprovider.issue3735.WildcardRowDataProviderSample;
+import test.dataprovider.issue3737.CloseFailureDataProviderSample;
 
 public class DataProviderTest extends SimpleBaseTest {
 
@@ -224,6 +227,47 @@ public class DataProviderTest extends SimpleBaseTest {
             "testStaticOneDimStream(foo)", "testStaticOneDimStream(bar)",
             "testStaticStream(Jack,5)", "testStaticStream(Joe,10)",
             "testStream(Jack,5)", "testStream(Joe,10)");
+  }
+
+  @Test(description = "GITHUB-3735")
+  public void wildcardOfAnObjectArrayIsARow() {
+    InvokedMethodNameListener listener = run(WildcardRowDataProviderSample.class);
+
+    assertThat(listener.getFailedMethodNames()).isEmpty();
+    assertThat(listener.getSucceedMethodNames())
+        .containsExactly(
+            "testIteratorOfRows(Jack,5)", "testIteratorOfRows(Joe,10)",
+            "testStreamOfRows(Jack,5)", "testStreamOfRows(Joe,10)",
+            "testStreamOfValues(foo)", "testStreamOfValues(bar)");
+  }
+
+  @Test(description = "GITHUB-3737", dataProvider = "closeFailures")
+  public void aFailureToCloseTheStreamDoesNotStopTheRun(Class<?> sample) {
+    CloseFailureDataProviderSample.CLOSE_CALLS.set(0);
+
+    InvokedMethodNameListener listener = run(sample);
+
+    assertThat(CloseFailureDataProviderSample.CLOSE_CALLS).hasValue(1);
+    assertThat(listener.getSucceedMethodNames())
+        .containsExactlyInAnyOrder("first(1)", "first(2)", "second");
+  }
+
+  @Test(description = "GITHUB-3737")
+  public void aFatalErrorFromClosingTheStreamStopsTheRun() {
+    CloseFailureDataProviderSample.CLOSE_CALLS.set(0);
+
+    assertThatThrownBy(() -> run(CloseFailureDataProviderSample.FatalErrorOnClose.class))
+        .isInstanceOf(OutOfMemoryError.class)
+        .hasMessage("simulated by a close handler");
+    assertThat(CloseFailureDataProviderSample.CLOSE_CALLS).hasValue(1);
+  }
+
+  @DataProvider
+  public static Object[][] closeFailures() {
+    return new Object[][] {
+      {CloseFailureDataProviderSample.ErrorOnClose.class},
+      {CloseFailureDataProviderSample.ExceptionOnClose.class}
+    };
   }
 
   @Test(description = "GITHUB-3290")
