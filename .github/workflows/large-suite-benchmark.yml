@@ -1,0 +1,78 @@
+name: Large-suite benchmark validation
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'benchmarks/large-suite/**'
+      - '.github/workflows/large-suite-benchmark.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'benchmarks/large-suite/**'
+      - '.github/workflows/large-suite-benchmark.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  summary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s benchmarks/large-suite -p test_summarize.py -v
+
+  runner:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Validate artifact selection, sample publication, and process exits
+        shell: powershell
+        run: .\benchmarks\large-suite\test-runner.ps1
+      - name: Run outside the repository with a relative results path
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GRADLE_USER_HOME = Join-Path $env:RUNNER_TEMP 'large-suite-gradle-home'
+          $resultsName = 'large-suite results'
+          $results = Join-Path $env:RUNNER_TEMP $resultsName
+          $benchmark = Join-Path (Get-Location).Path 'benchmarks\large-suite'
+          New-Item -ItemType Directory -Force testng\build\libs | Out-Null
+          Set-Content -Encoding ascii testng\build\libs\0-stale-all.jar 'invalid stale artifact'
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & (Join-Path $benchmark 'run.ps1') -Sizes 100 -Kinds plain,factory,data -Repetitions 1 -Reports -ResultsRoot $resultsName
+          } finally { Pop-Location }
+          $run = Get-ChildItem -Directory $results | Select-Object -First 1
+          if (Test-Path -LiteralPath (Join-Path $run.FullName 'samples.csv.pending')) {
+            throw 'The runner left a pending samples file after success.'
+          }
+          python (Join-Path $benchmark 'summarize.py') $run.FullName "$env:RUNNER_TEMP\large-suite-summary"
+          if ($LASTEXITCODE -ne 0) { throw 'Summary validation failed.' }
+          $info = Get-Content -Raw (Join-Path $run.FullName 'build-info.json') | ConvertFrom-Json
+          if ([IO.Path]::GetFileName($info.archive_file) -eq '0-stale-all.jar') {
+            throw 'Selected the stale artifact.'
+          }
+          $resolved = @($info.runtime_classpath | Where-Object {
+            $_.file.StartsWith($env:GRADLE_USER_HOME, [StringComparison]::OrdinalIgnoreCase)
+          })
+          if ($resolved.Count -eq 0) { throw 'No dependencies came from the configured Gradle user home.' }
+      - name: Upload the smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: large-suite-smoke
+          path: |
+            ${{ runner.temp }}/large-suite results/**
+            ${{ runner.temp }}/large-suite-summary/**
+          if-no-files-found: ignore
