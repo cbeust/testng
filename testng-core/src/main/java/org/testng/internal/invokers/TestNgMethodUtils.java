@@ -223,11 +223,11 @@ class TestNgMethodUtils {
   }
 
   static ITestNGMethod[] filterTeardownConfigurationMethods(
-      ITestNGMethod tm, ITestNGMethod[] methods) {
+      ITestNGMethod tm, ITestNGMethod[] methods, boolean retrying) {
     List<ITestNGMethod> result = new ArrayList<>();
     for (ITestNGMethod m : methods) {
       ConfigurationMethod cm = (ConfigurationMethod) m;
-      if (doesTeardownMethodPassLastTimeFilter(cm, tm)
+      if (doesTeardownMethodPassLastTimeFilter(cm, tm, retrying)
           && doesConfigMethodPassGroupFilters(cm, tm)) {
         result.add(m);
       }
@@ -276,13 +276,14 @@ class TestNgMethodUtils {
   }
 
   private static boolean doesTeardownMethodPassLastTimeFilter(
-      ConfigurationMethod cm, ITestNGMethod tm) {
+      ConfigurationMethod cm, ITestNGMethod tm, boolean retrying) {
     if (cm.isLastTimeOnly() && isPooledInvocationClone(tm)) {
       // This is one invocation of a parallel invocationCount; the lastTimeOnly
       // @AfterMethod is run once around the thread pool, not inside the invocation.
       return false;
     }
-    return !cm.isLastTimeOnly() || !tm.hasMoreInvocation();
+    // A retry is one more invocation, even when the count has reached the invocationCount.
+    return !cm.isLastTimeOnly() || (!retrying && !tm.hasMoreInvocation());
   }
 
   /**
