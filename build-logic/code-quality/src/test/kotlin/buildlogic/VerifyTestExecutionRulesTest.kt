@@ -203,6 +203,23 @@ class VerifyTestExecutionRulesTest {
         assert(!expected.accepts("FAIL", "Windows 11")) { "Windows failure was accepted" }
     }
 
+    @Test(description = "inventory rules compare platform outcomes using the evidence operating system")
+    fun inventoryRulesUseTheEvidenceOperatingSystem() {
+        val name = "test.A#junction"
+        val expected = mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1))
+        for ((osName, correct, incorrect) in listOf(
+            Triple("Windows 11", "PASS", "SKIP"),
+            Triple("Linux", "SKIP", "PASS"),
+            Triple("Mac OS X", "SKIP", "PASS"),
+        )) {
+            assertNoProblem(Evidence(expected = expected, ranNow = mapOf(name to Outcome(correct, 1)), osName = osName))
+            assertProblem(
+                Evidence(expected = expected, ranNow = mapOf(name to Outcome(incorrect, 1)), osName = osName),
+                name,
+            )
+        }
+    }
+
     @Test(description = "inventory regeneration keeps platform-dependent outcomes")
     fun inventoryRegenerationPreservesPlatformExpectation() {
         val name = "test.A#junction"
@@ -253,6 +270,21 @@ class VerifyTestExecutionRulesTest {
         assert(result is IllegalStateException) {
             "Windows regeneration accepted an unexpected skip: $result"
         }
+    }
+
+    @Test(description = "regeneration does not erase a missing platform-dependent expectation")
+    fun inventoryRegenerationRejectsMissingPlatformExpectation() {
+        val name = "test.A#junction"
+        var written = false
+        val problems = updateOrFail(
+            Evidence(
+                expected = mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1)),
+                updatingInventory = true,
+                osName = "Windows 11",
+            )
+        ) { written = true }
+        assert(problems.any { it.contains(name) }) { "missing expectation was not reported: $problems" }
+        assert(!written) { "the inventory was rewritten despite the missing expectation" }
     }
 
     @Test(description = "a lost invocation fails, which is how a dropped data provider row shows")

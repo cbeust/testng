@@ -231,7 +231,7 @@ abstract class VerifyTestExecution : DefaultTask() {
 
         fun isPlatformDependent(): Boolean = status == WINDOWS_PASS_OTHER_SKIP
 
-        fun accepts(actualStatus: String, osName: String = System.getProperty("os.name")): Boolean =
+        fun accepts(actualStatus: String, osName: String): Boolean =
             actualStatus == status ||
                 (status == WINDOWS_PASS_OTHER_SKIP &&
                     if (osName.startsWith("Windows", ignoreCase = true)) {
@@ -318,7 +318,7 @@ internal data class Evidence(
     val byFactory: Set<String> = emptySet(),
     val silentFile: String = "execution-known-silent.txt",
     val factoryFile: String = "execution-factory-produced.txt",
-    /** True while the inventory is being rewritten, so the inventory rules have nothing to compare. */
+    /** True while the inventory is being rewritten. */
     val updatingInventory: Boolean = false,
     /** Operating system for platform-dependent inventory outcomes. */
     val osName: String = System.getProperty("os.name"),
@@ -469,7 +469,15 @@ internal fun problemsIn(e: Evidence): List<String> {
             "\n  The @Factory that created it is gone, or the class is."
     }
 
-    if (e.updatingInventory) return problems
+    if (e.updatingInventory) {
+        val missingContracts = e.expected.filterValues { it.isPlatformDependent() }.keys - e.ranNow.keys
+        if (missingContracts.isNotEmpty()) {
+            problems += "Platform-dependent expectations have no test result:\n  " +
+                missingContracts.sorted().joinToString("\n  ") +
+                "\n  Restore the tests, or remove their expectations from the inventory explicitly."
+        }
+        return problems
+    }
 
     // Only losses and regressions fail. A test that is new here is not a defect: it arrives from
     // master as often as from a branch, it is visible in the diff either way, and failing on it
@@ -479,7 +487,7 @@ internal fun problemsIn(e: Evidence): List<String> {
     // news, but it still means the recorded outcome is stale.
     val changed = e.expected.filter { (name, was) ->
         val now = e.ranNow[name] ?: return@filter false
-        !was.accepts(now.status) || now.invocations < was.invocations
+        !was.accepts(now.status, e.osName) || now.invocations < was.invocations
     }
 
     if (gone.isNotEmpty()) {
