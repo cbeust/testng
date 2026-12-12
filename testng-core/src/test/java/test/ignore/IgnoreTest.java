@@ -2,8 +2,11 @@ package test.ignore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.testng.ITestNGMethod;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
+import org.testng.annotations.Ignore;
 import org.testng.annotations.Test;
 import test.InvokedMethodListener;
 import test.SimpleBaseTest;
@@ -15,6 +18,44 @@ import test.ignore.issue2613.SampleTestClassWithEnabledDisabledIgnoredTestMethod
 import test.ignore.issue2613.SampleTestClassWithEnabledIgnoredTestMethods;
 
 public class IgnoreTest extends SimpleBaseTest {
+
+  @Ignore("paused")
+  public static class Paused {
+    @Test(description = "fetch")
+    public void fetch() {}
+
+    @Ignore("manual")
+    @Test(description = "send")
+    public void send() {}
+  }
+
+  public static class InheritsIgnore extends Paused {}
+
+  @Ignore("paused")
+  public static class AlsoPaused extends Paused {}
+
+  @DataProvider
+  public Object[][] ignoreReasons() {
+    return new Object[][] {
+      {Paused.class, "paused: fetch", "paused: manual: send"},
+      {InheritsIgnore.class, "paused: fetch", "paused: manual: send"},
+      {AlsoPaused.class, "paused: paused: fetch", "paused: paused: manual: send"},
+      {IgnorePackageSample.class, "package", "package"}
+    };
+  }
+
+  @Test(description = "GITHUB-3729", dataProvider = "ignoreReasons")
+  public void each_ignore_annotation_contributes_its_reason_once(
+      Class<?> sample, String first, String second) {
+    TestNG tng = create(sample);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    tng.addListener(listener);
+    tng.run();
+
+    assertThat(listener.getTestContexts().get(0).getExcludedMethods())
+        .extracting(ITestNGMethod::getDescription)
+        .containsExactlyInAnyOrder(first, second);
+  }
 
   @Test
   public void ignore_class_should_not_run_tests() {
