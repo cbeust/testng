@@ -115,10 +115,15 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
     closed = true;
     try {
       resource.close();
-    } catch (Exception e) {
-      // An exception from close only logs a warning, so that it does not change the result of a
-      // test that used the rows. An Error still goes to the caller, and stops the run
-      // (GITHUB-3737).
+    } catch (VirtualMachineError | ThreadDeath fatal) {
+      // The JVM can be in a bad state after such an error, so the error goes to the caller, and
+      // stops the run.
+      throw fatal;
+    } catch (Throwable e) {
+      // Any other failure from close only logs a warning, so that it does not change the result of
+      // a test that used the rows. This includes an Error, such as an AssertionError
+      // (GITHUB-3737). A close handler of a Stream cannot throw an InterruptedException. TestNG
+      // does not clear the interrupt status that a close handler sets.
       Utils.warn("Failed to close the resource backing a data provider: " + e);
     }
   }
