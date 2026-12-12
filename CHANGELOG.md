@@ -156,6 +156,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
+- [GITHUB-3729](https://github.com/testng-team/testng/issues/3729): TestNG adds the reason from a class or package `@Ignore` once to the test description, even for inherited methods (Yash Chauhan)
 - [GITHUB-3737](https://github.com/testng-team/testng/issues/3737): An Error thrown by a close handler of the Stream that a data provider returns no longer stops the whole run. TestNG passes a warning to its logger and goes on, as it does for an exception. ResourceAwareIterator.close caught Exception, so an Error, such as an AssertionError, went out of TestNG.run, and TestNG ran no other test method. A VirtualMachineError, such as an OutOfMemoryError, and a ThreadDeath still go out of TestNG.run. CloseFailureDataProviderSample covers it (Eduardo Afonso)
 - testng-failed.xml now keeps the time-out of a `<test>`. The time-out of a `<test>` applies to each of its methods, but FailedReporter did not copy it into the `<test>` it writes, so a method that failed because it timed out ran again with no time-out and could pass. A time-out equal to the one of the suite is not repeated, since the copy of the suite already holds it. FailedReporterTest.testRerunOfATimedOutMethodKeepsTheTimeOutOfItsTest covers it (Eduardo Afonso)
 - [GITHUB-3727](https://github.com/testng-team/testng/issues/3727): Default JUnit and TestNG XML timestamps use Gregorian years and ASCII digits. Reports keep the configured time zone. Custom timestamp patterns still use the default locale (Yash Chauhan)
