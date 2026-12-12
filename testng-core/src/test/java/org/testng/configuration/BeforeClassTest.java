@@ -4,19 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.testng.IReporter;
 import org.testng.ISuite;
 import org.testng.ITestResult;
 import org.testng.TestNG;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.configuration.samples.BeforeClassParallelSupport;
 import org.testng.configuration.samples.ConfigurationDisabledSampleTest;
 import org.testng.configuration.samples.ConfigurationOrder;
 import org.testng.configuration.samples.issue1035.MyFactory;
 import org.testng.configuration.samples.issue3000.TestClassSample;
+import org.testng.configuration.samples.issue3736.ClassParameterSample;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlSuite.ParallelMode;
+import org.testng.xml.XmlTest;
 import test.SimpleBaseTest;
 
 public class BeforeClassTest extends SimpleBaseTest {
@@ -98,5 +102,27 @@ public class BeforeClassTest extends SimpleBaseTest {
           .as("@BeforeClass order when TestNG finds the methods as %s", startingOrder)
           .containsExactly("setupDependency", "__setupAdditionalDependency_", "beforeClass");
     }
+  }
+
+  @Test(description = "GITHUB-3736", dataProvider = "groupByInstances")
+  public void classConfigurationMethodsGetTheParametersOfTheirClassTag(boolean groupByInstances) {
+    ClassParameterSample.VALUES.clear();
+    XmlSuite suite = createXmlSuite("suite");
+    suite.setParallel(ParallelMode.INSTANCES);
+    suite.setGroupByInstances(groupByInstances);
+    XmlTest test = createXmlTest(suite, "test");
+    createXmlClass(test, ClassParameterSample.class, Map.of("p", "from-class"));
+
+    TestNG testng = create(suite);
+    testng.run();
+
+    assertThat(testng.getStatus()).isZero();
+    assertThat(ClassParameterSample.VALUES)
+        .containsExactly("beforeClass from-class", "test from-class", "afterClass from-class");
+  }
+
+  @DataProvider
+  public static Object[][] groupByInstances() {
+    return new Object[][] {{true}, {false}};
   }
 }
