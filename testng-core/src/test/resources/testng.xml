@@ -958,6 +958,7 @@
     <classes>
       <class name="test.enable.EnableTest"/>
       <class name="test.ignore.IgnoreTest"/>
+      <class name="test.ignore.issue3726.IssueTest"/>
     </classes>
   </test>
 
