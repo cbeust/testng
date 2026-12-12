@@ -63,8 +63,10 @@ jobs:
           # Test sources are excluded from rewriting, so compiling them feeds nothing into the
           # LST -- skipping them is most of this job's runtime. Error Prone is a javac plugin
           # that OpenRewrite never sees, and the build matrix already runs it.
+          # Pass JVM options to Gradle itself, rather than as a project property.
           arguments: |
             --no-daemon
+            -Dorg.gradle.jvmargs=-Xmx3g
             rewriteDryRun
             -x compileTestJava
             -x compileTestKotlin
@@ -72,9 +74,6 @@ jobs:
             jdkBuildVersion=25
             failOnRewriteDryRun=true
             skipErrorProne=true
-            # rewriteDryRun builds a type-attributed LST of every main source file, which needs
-            # noticeably more heap than Gradle's default.
-            org.gradle.jvmargs=-Xmx3g
             org.gradle.java.installations.auto-download=false
       - name: Summarise the patch
         if: ${{ failure() }}
