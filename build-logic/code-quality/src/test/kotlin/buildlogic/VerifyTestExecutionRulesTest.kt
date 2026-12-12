@@ -3,6 +3,7 @@ package buildlogic
 import buildlogic.VerifyTestExecution.Outcome
 import buildlogic.TestCaseResult
 import buildlogic.parseTestCases
+import buildlogic.readPlatformDependentExpectations
 import org.testng.annotations.Test
 
 /**
@@ -190,32 +191,68 @@ class VerifyTestExecutionRulesTest {
         )
     }
 
-    @Test(description = "an explicitly platform-dependent pass or skip is accepted")
-    fun aPlatformDependentStatusIsAccepted() {
-        val expected = Outcome("PASS|SKIP", 1)
-        assertNoProblem(
-            Evidence(
-                ranNow = mapOf("test.A#one" to Outcome("PASS", 1)),
-                expected = mapOf("test.A#one" to expected),
-            )
-        )
-        assertNoProblem(
-            Evidence(
-                ranNow = mapOf("test.A#one" to Outcome("SKIP", 1)),
-                expected = mapOf("test.A#one" to expected),
-            )
-        )
+    @Test(description = "a junction test must pass on Windows and skip elsewhere")
+    fun platformDependentStatusMatchesItsOperatingSystem() {
+        val expected = Outcome("PASS@Windows|SKIP@!Windows", 1)
+        assert(expected.accepts("PASS", "Windows 11")) { "Windows pass was rejected" }
+        assert(!expected.accepts("SKIP", "Windows 11")) { "Windows skip was accepted" }
+        assert(expected.accepts("SKIP", "Linux")) { "Linux skip was rejected" }
+        assert(!expected.accepts("PASS", "Linux")) { "Linux pass was accepted" }
+        assert(expected.accepts("SKIP", "Mac OS X")) { "macOS skip was rejected" }
+        assert(!expected.accepts("PASS", "Mac OS X")) { "macOS pass was accepted" }
+        assert(!expected.accepts("FAIL", "Windows 11")) { "Windows failure was accepted" }
     }
 
-    @Test(description = "a platform-dependent pass or skip still rejects failures")
-    fun aPlatformDependentStatusDoesNotAcceptFailure() {
-        assertProblem(
-            Evidence(
-                ranNow = mapOf("test.A#one" to Outcome("FAIL", 1)),
-                expected = mapOf("test.A#one" to Outcome("PASS|SKIP", 1)),
-            ),
-            "no longer match their recorded outcome",
+    @Test(description = "inventory regeneration keeps platform-dependent outcomes")
+    fun inventoryRegenerationPreservesPlatformExpectation() {
+        val name = "test.A#junction"
+        val previous = Outcome("PASS@Windows|SKIP@!Windows", 1)
+        val regeneratedOnWindows = preservePlatformDependentExpectations(
+            mapOf(name to Outcome("PASS", 2)),
+            mapOf(name to previous),
+            "Windows 11",
         )
+        val regeneratedElsewhere = preservePlatformDependentExpectations(
+            mapOf(name to Outcome("SKIP", 2)),
+            mapOf(name to previous),
+            "Linux",
+        )
+        assert(regeneratedOnWindows[name] == Outcome(previous.status, 2)) {
+            "Windows regeneration lost the platform expectation: $regeneratedOnWindows"
+        }
+        assert(regeneratedElsewhere[name] == Outcome(previous.status, 2)) {
+            "non-Windows regeneration lost the platform expectation: $regeneratedElsewhere"
+        }
+    }
+
+    @Test(description = "regeneration retains platform expectations despite unrelated malformed lines")
+    fun platformExpectationsCanBeReadFromAnInventoryBeingRepaired() {
+        val name = "test.A#junction"
+        val expected = readPlatformDependentExpectations(
+            listOf(
+                "malformed inventory line",
+                "test.B#ordinary\tPASS 1",
+                "$name\tPASS@Windows|SKIP@!Windows 1",
+            )
+        )
+        assert(expected == mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1))) {
+            "read unexpected platform expectations: $expected"
+        }
+    }
+
+    @Test(description = "inventory regeneration refuses a result contrary to its platform expectation")
+    fun inventoryRegenerationRejectsUnexpectedPlatformResult() {
+        val name = "test.A#junction"
+        val result = runCatching {
+            preservePlatformDependentExpectations(
+                mapOf(name to Outcome("SKIP", 1)),
+                mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1)),
+                "Windows 11",
+            )
+        }.exceptionOrNull()
+        assert(result is IllegalStateException) {
+            "Windows regeneration accepted an unexpected skip: $result"
+        }
     }
 
     @Test(description = "a lost invocation fails, which is how a dropped data provider row shows")
@@ -330,7 +367,7 @@ class VerifyTestExecutionRulesTest {
             "execution-inventory.txt",
             listOf(
                 "test.A#one\tPASS 1",
-                "test.B#two\tPASS|SKIP 1",
+                "test.B#two\tPASS@Windows|SKIP@!Windows 1",
                 "",
                 "test.C#three\tSKIP 3",
                 "   ",
@@ -340,12 +377,17 @@ class VerifyTestExecutionRulesTest {
             read ==
                 mapOf(
                     "test.A#one" to Outcome("PASS", 1),
-                    "test.B#two" to Outcome("PASS|SKIP", 1),
+                    "test.B#two" to Outcome("PASS@Windows|SKIP@!Windows", 1),
                     "test.C#three" to Outcome("SKIP", 3),
                 )
         ) {
             "read the wrong thing: $read"
         }
+    }
+
+    @Test(description = "an unqualified platform-dependent status is refused")
+    fun anUnqualifiedPassOrSkipStatusIsRefused() {
+        refused("test.A#one\tPASS|SKIP 1")
     }
 
     @Test(description = "a duplicate key is refused, and the message names both lines")

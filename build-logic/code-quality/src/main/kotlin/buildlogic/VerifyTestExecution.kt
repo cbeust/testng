@@ -98,13 +98,19 @@ abstract class VerifyTestExecution : DefaultTask() {
         val (executedClasses, ranNow) = actualExecution()
         val baseline = inventory.get().asFile
         val updating = update.getOrElse(false)
+        val previousInventory =
+            if (updating) {
+                readPlatformDependentExpectations(baseline.readLines())
+            } else {
+                readInventory(baseline.name, baseline.readLines())
+            }
 
         val evidence = Evidence(
             declared = declaredClasses(),
             mentioned = if (mentionedIn.isEmpty) null else mentionedClasses(),
             executed = executedClasses,
             ranNow = ranNow,
-            expected = if (updating) emptyMap() else readInventory(baseline.name, baseline.readLines()),
+            expected = previousInventory,
             silent = knownSilent.entries(),
             byFactory = if (factoryProduced.isPresent) factoryProduced.entries() else emptySet(),
             silentFile = knownSilent.get().asFile.name,
@@ -115,8 +121,11 @@ abstract class VerifyTestExecution : DefaultTask() {
         val problems = if (!updating) problemsIn(evidence) else updateOrFail(evidence) {
             // Sorted, so the file has a stable order and its diff is readable. Without this the
             // order follows the filesystem listing and can change between runs on its own.
+            val inventoryToWrite =
+                preservePlatformDependentExpectations(ranNow, previousInventory, evidence.osName)
             baseline.writeText(
-                ranNow.entries.sortedBy { it.key }.joinToString("\n", postfix = "\n") { "${it.key}\t${it.value}" }
+                inventoryToWrite.entries.sortedBy { it.key }
+                    .joinToString("\n", postfix = "\n") { "${it.key}\t${it.value}" }
             )
             logger.lifecycle("Wrote ${ranNow.size} entries to ${baseline.name}. Read the diff before committing it.")
         }
@@ -213,21 +222,27 @@ abstract class VerifyTestExecution : DefaultTask() {
             // `now.invocations < was.invocations` is false for every real count, so a lost
             // data-provider row would go unreported for that test forever.
             require(invocations > 0) { "an outcome runs at least once, got $invocations" }
-            require(status in VALID_STATUSES || status == PLATFORM_DEPENDENT_PASS_SKIP) {
+            require(status in VALID_STATUSES || status == WINDOWS_PASS_OTHER_SKIP) {
                 "unsupported outcome status: $status"
             }
         }
 
         override fun toString() = "$status $invocations"
 
-        fun accepts(actualStatus: String): Boolean =
-            actualStatus == status
-                || (status == PLATFORM_DEPENDENT_PASS_SKIP
-                    && (actualStatus == "PASS" || actualStatus == "SKIP"))
+        fun isPlatformDependent(): Boolean = status == WINDOWS_PASS_OTHER_SKIP
+
+        fun accepts(actualStatus: String, osName: String = System.getProperty("os.name")): Boolean =
+            actualStatus == status ||
+                (status == WINDOWS_PASS_OTHER_SKIP &&
+                    if (osName.startsWith("Windows", ignoreCase = true)) {
+                        actualStatus == "PASS"
+                    } else {
+                        actualStatus == "SKIP"
+                    })
 
         companion object {
             private val VALID_STATUSES = setOf("PASS", "SKIP", "FAIL")
-            private const val PLATFORM_DEPENDENT_PASS_SKIP = "PASS|SKIP"
+            private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
 
             fun parse(text: String): Outcome? {
                 val parts = text.trim().split(Regex("\\s+"))
@@ -295,7 +310,7 @@ internal data class Evidence(
     val executed: Set<String> = emptySet(),
     /** `class#method` to what happened, from this run. */
     val ranNow: Map<String, VerifyTestExecution.Outcome> = emptyMap(),
-    /** `class#method` to what the inventory records. Empty while the inventory is being rewritten. */
+    /** `class#method` to what the inventory records. */
     val expected: Map<String, VerifyTestExecution.Outcome> = emptyMap(),
     /** Entries of the known-silent list. */
     val silent: Set<String> = emptySet(),
@@ -305,11 +320,45 @@ internal data class Evidence(
     val factoryFile: String = "execution-factory-produced.txt",
     /** True while the inventory is being rewritten, so the inventory rules have nothing to compare. */
     val updatingInventory: Boolean = false,
+    /** Operating system for platform-dependent inventory outcomes. */
+    val osName: String = System.getProperty("os.name"),
 )
+
+internal fun preservePlatformDependentExpectations(
+    actual: Map<String, VerifyTestExecution.Outcome>,
+    expected: Map<String, VerifyTestExecution.Outcome>,
+    osName: String,
+): Map<String, VerifyTestExecution.Outcome> =
+    actual.mapValues { (name, outcome) ->
+        val previous = expected[name]
+        if (previous?.isPlatformDependent() != true) {
+            outcome
+        } else {
+            check(previous.accepts(outcome.status, osName)) {
+                "$name expected ${previous.status} on $osName, but ran as ${outcome.status}"
+            }
+            VerifyTestExecution.Outcome(previous.status, outcome.invocations)
+        }
+    }
+
+internal fun readPlatformDependentExpectations(lines: List<String>): Map<String, VerifyTestExecution.Outcome> {
+    val expectations = linkedMapOf<String, VerifyTestExecution.Outcome>()
+    lines.forEachIndexed { index, line ->
+        val separator = line.indexOf('\t')
+        if (separator <= 0) return@forEachIndexed
+        val outcome = VerifyTestExecution.Outcome.parse(line.substring(separator + 1)) ?: return@forEachIndexed
+        if (!outcome.isPlatformDependent()) return@forEachIndexed
+        val name = line.substring(0, separator)
+        check(expectations.putIfAbsent(name, outcome) == null) {
+            "Duplicate platform-dependent entry for $name at line ${index + 1}"
+        }
+    }
+    return expectations
+}
 
 /**
  * Reads the inventory. Every non-blank line must be `class#method`, a tab, then a status and count.
- * `PASS|SKIP` records a test whose supported outcome depends on the platform.
+ * `PASS@Windows|SKIP@!Windows` records a test that passes on Windows and skips elsewhere.
  *
  * A line that does not parse is refused, not skipped. Skipping one made the entry look like a test
  * that had never existed, so the rule that reports a lost test could not report it -- and that rule
