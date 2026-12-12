@@ -1,0 +1,39 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+// Resolve the same archive task and runtime dependencies as the TestNG build.
+gradle.projectsEvaluated {
+    def distribution = gradle.rootProject.findProject(':testng')
+    if (distribution == null) {
+        return // Included build logic has no TestNG distribution project.
+    }
+    def archive = distribution.tasks.named('mergedJar')
+    def runtime = distribution.configurations.named('runtimeClasspath')
+    distribution.tasks.register('writeLargeSuiteBuildInfo') {
+        dependsOn(archive)
+        doLast {
+            def output = distribution.providers.gradleProperty('largeSuiteBuildInfo').orNull
+            if (!output) {
+                throw new GradleException('Set largeSuiteBuildInfo to the output JSON path.')
+            }
+            def jar = archive.get().archiveFile.get().asFile.absoluteFile
+            def classpath = ([jar] + runtime.get().files.collect { it.absoluteFile })
+                .unique { it.path }
+            def sha256 = { File file ->
+                if (!file.isFile()) {
+                    throw new GradleException("Missing runtime file: ${file}")
+                }
+                MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+            }
+            def info = [
+                archive_task: archive.get().path,
+                archive_file: jar.path,
+                archive_sha256: sha256(jar),
+                runtime_classpath: classpath.collect { [file: it.path, sha256: sha256(it)] }
+            ]
+            def target = new File(output)
+            target.parentFile.mkdirs()
+            target.setText(JsonOutput.prettyPrint(JsonOutput.toJson(info)) + '\n', 'UTF-8')
+        }
+    }
+}

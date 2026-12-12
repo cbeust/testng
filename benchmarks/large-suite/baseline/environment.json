@@ -1,0 +1,69 @@
+{
+  "commit": "00f3c1a4736007e7c826b9e510c64275f5aa1135",
+  "source_dirty": false,
+  "source_changes": [],
+  "archive_task": ":testng:mergedJar",
+  "jar_file": "testng-7.13.0-SNAPSHOT-all.jar",
+  "jar_sha256": "977ebc43bcfdfa95043ecbebbd783aa1a4035c26ffc2e858ca706320b9f25965",
+  "runtime_dependencies": [
+    {
+      "file": "testng-7.13.0-SNAPSHOT-all.jar",
+      "sha256": "977ebc43bcfdfa95043ecbebbd783aa1a4035c26ffc2e858ca706320b9f25965"
+    },
+    {
+      "file": "jspecify-1.0.0.jar",
+      "sha256": "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab"
+    },
+    {
+      "file": "testng-asserts-1.0.0.jar",
+      "sha256": "cd8899ce00891f513b0baf9ba1c77d39fc08323133ae4270777389528c98a854"
+    },
+    {
+      "file": "slf4j-api-2.0.18.jar",
+      "sha256": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55"
+    },
+    {
+      "file": "jcommander-2.0.jar",
+      "sha256": "62fc1edc0ac44b033d70698443750e36ffeb87386cb1d7b294b0ea34384e122c"
+    },
+    {
+      "file": "assertj-core-3.27.7.jar",
+      "sha256": "c4a445426c3c2861666863b842cc4ec7bbb1c4226fefd370b6d2fe83d6c4ff0f"
+    },
+    {
+      "file": "byte-buddy-1.18.3.jar",
+      "sha256": "d78396e3c5bce3f2865c9186647481e5589d34cacc632484715b686108d17c66"
+    }
+  ],
+  "jdk": "JAVA_VERSION=\"25.0.5.1\"",
+  "jdk_vendor": "IMPLEMENTOR=\"Eclipse Adoptium\"",
+  "benchmark_sha256": "B37FF34A823879CF6F63D295E0924746DE1D5652A1A07D91F9294FED70486D8F",
+  "runner_sha256": "77D426D3C5EA99F327E4DD5139556AB65991F21E3CF503C1CCA96F759C1CF2B2",
+  "build_resolver_sha256": "76C969929CEAB20CF722D9F234D21455191A7FF9EAA7DC28DE87AB248E352E57",
+  "gradle_distribution": "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.3-bin.zip",
+  "os": "Microsoft Windows NT 10.0.19045.0",
+  "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+  "logical_processors": "16",
+  "physical_ram_bytes": 16495435776,
+  "available_ram_kib_before": 3301800,
+  "heap": "2g",
+  "jvm_flags": "-Xms256m -Xmx2g -XX:+UseG1GC",
+  "sizes": [
+    100,
+    1000,
+    10000,
+    100000
+  ],
+  "kinds": [
+    "plain",
+    "factory",
+    "data"
+  ],
+  "repetitions": 3,
+  "warmups": 0,
+  "reports": true,
+  "parallelism": 1,
+  "timeout_seconds": 600,
+  "sampling_ms": 25,
+  "description": "Deterministic invocation counts, not distinct classes"
+}
