@@ -206,6 +206,7 @@ public class BaseTest extends BaseDistributedTest {
   }
 
   protected void setScript(String language, String expression) {
+    m_configuration.setScriptSelectionEnabled(true);
     XmlScript script = new XmlScript();
     script.setExpression(expression);
     script.setLanguage(language);

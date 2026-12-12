@@ -31,7 +31,18 @@ public final class ScriptSelectorFactory {
    * @throws TestNGException when no script engine is found for the language.
    */
   public static ScriptMethodSelector getScriptSelector(XmlScript script) {
+    return getScriptSelector(script, RuntimeBehavior.isScriptSelectionEnabled());
+  }
 
+  /**
+   * Returns a selector after checking the runner's script selection setting.
+   *
+   * @param script the script to run.
+   * @param enabled whether the runner enabled script selection.
+   * @return the selector.
+   */
+  public static ScriptMethodSelector getScriptSelector(XmlScript script, boolean enabled) {
+    checkEnabled(enabled);
     if (script == null || script.getLanguage() == null) {
       throw new IllegalArgumentException("Language name must not be null");
     }
@@ -59,5 +70,15 @@ public final class ScriptSelectorFactory {
     return new ScriptMethodSelector(
         engineFactory.getScriptEngine(),
         Objects.requireNonNull(script.getExpression(), "the <script> tag carries no expression"));
+  }
+
+  /** Checks whether the runner enabled script-based method selection. */
+  public static void checkEnabled(boolean enabled) {
+    if (!enabled) {
+      throw new TestNGException(
+          "Script-based method selection is disabled. Set the "
+              + RuntimeBehavior.SCRIPT_SELECTION_ENABLED
+              + " system property to true or call TestNG.setScriptSelectionEnabled(true).");
+    }
   }
 }

@@ -89,6 +89,7 @@ import test.dataprovider.issue3290.StreamOfListRowsDataProviderSample;
 import test.dataprovider.issue3290.StreamRetryDataProviderSample;
 import test.dataprovider.issue3290.ThrowingAfterExecutionListener;
 import test.dataprovider.issue3290.UnsupportedReturnTypeDataProviderSample;
+import test.dataprovider.issue3735.WildcardRowDataProviderSample;
 
 public class DataProviderTest extends SimpleBaseTest {
 
@@ -224,6 +225,18 @@ public class DataProviderTest extends SimpleBaseTest {
             "testStaticOneDimStream(foo)", "testStaticOneDimStream(bar)",
             "testStaticStream(Jack,5)", "testStaticStream(Joe,10)",
             "testStream(Jack,5)", "testStream(Joe,10)");
+  }
+
+  @Test(description = "GITHUB-3735")
+  public void wildcardOfAnObjectArrayIsARow() {
+    InvokedMethodNameListener listener = run(WildcardRowDataProviderSample.class);
+
+    assertThat(listener.getFailedMethodNames()).isEmpty();
+    assertThat(listener.getSucceedMethodNames())
+        .containsExactly(
+            "testIteratorOfRows(Jack,5)", "testIteratorOfRows(Joe,10)",
+            "testStreamOfRows(Jack,5)", "testStreamOfRows(Joe,10)",
+            "testStreamOfValues(foo)", "testStreamOfValues(bar)");
   }
 
   @Test(description = "GITHUB-3290")

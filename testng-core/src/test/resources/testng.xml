@@ -653,6 +653,7 @@
       <class name="org.testng.internal.RunInfoTest" />
       <class name="test.methodselectors.ScriptTest" />
       <class name="test.methodselectors.ScriptNegativeTest" />
+      <class name="test.methodselectors.ScriptSelectionTest" />
       <class name="test.methodselectors.MethodSelectorInSuiteTest" />
     </classes>
   </test>

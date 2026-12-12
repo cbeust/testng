@@ -48,6 +48,7 @@ import org.testng.internal.ParameterResolverHolder;
 import org.testng.internal.ResultMap;
 import org.testng.internal.RunInfo;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.ScriptSelectorFactory;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestMethodComparator;
 import org.testng.internal.TestMethodContainer;
@@ -562,10 +563,14 @@ public class TestRunner
   }
 
   private void initRunInfo(final XmlTest xmlTest) {
+    checkScriptSelection(m_configuration, xmlTest.getSuite().getMethodSelectors());
+    checkScriptSelection(m_configuration, xmlTest.getMethodSelectors());
+
     // Groups
     m_xmlMethodSelector.setIncludedGroups(createGroups(m_xmlTest.getIncludedGroups()));
     m_xmlMethodSelector.setExcludedGroups(createGroups(m_xmlTest.getExcludedGroups()));
-    m_xmlMethodSelector.setScript(m_xmlTest.getScript());
+    m_xmlMethodSelector.setScript(
+        m_xmlTest.getScript(), m_configuration.isScriptSelectionEnabled());
 
     // Whether the group rules also apply to a method that an <include> names
     m_xmlMethodSelector.setOverrideIncludedMethods(m_configuration.getOverrideIncludedMethods());
@@ -591,6 +596,14 @@ public class TestRunner
           m_runInfo.addMethodSelector(s, selector.getPriority());
         }
       }
+    }
+  }
+
+  static void checkScriptSelection(
+      IConfiguration configuration, List<org.testng.xml.XmlMethodSelector> selectors) {
+    if (!configuration.isScriptSelectionEnabled()
+        && selectors.stream().anyMatch(selector -> selector.getScript() != null)) {
+      ScriptSelectorFactory.checkEnabled(false);
     }
   }
 

@@ -196,6 +196,40 @@ public class RunFailureCommandLineTest {
   }
 
   @Test
+  public void cliMainReportsScriptRefusal() throws IOException, InterruptedException {
+    String valid =
+        TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
+    String scripted =
+        TestHelper.writeSuiteToTempFile(
+            TestHelper.SUITE_XML_HEADER
+                + "<suite name=\"Script\"><method-selectors><method-selector>"
+                + "<script language=\"beanshell\"><![CDATA[true]]></script>"
+                + "</method-selector></method-selectors><test name=\"Test\"><classes><class name=\""
+                + RunFailureSamples.SimpleTest.class.getName()
+                + "\"/></classes></test></suite>");
+    TestHelper.ForkResult refused = forkCli(scripted);
+    assertThat(refused.exitStatus)
+        .as("CLI output:%n%s%n%s", refused.stdout, refused.stderr)
+        .isEqualTo(1);
+    assertThat(refused.stdout + refused.stderr)
+        .contains("Script-based method selection is disabled")
+        .contains("testng.script.selection.enabled");
+    TestHelper.ForkResult success = forkCli(valid);
+    assertThat(success.exitStatus).as("CLI output:%n%s", success.stdout).isZero();
+    TestHelper.ForkResult invalid = forkCli("-not-a-valid-option");
+    assertThat(invalid.exitStatus).as("CLI output:%n%s", invalid.stdout).isEqualTo(1);
+    assertThat(invalid.stdout + invalid.stderr).contains("-not-a-valid-option");
+  }
+
+  private static TestHelper.ForkResult forkCli(String argument)
+      throws IOException, InterruptedException {
+    return TestHelper.runTestNG(
+        JCommanderCliRunner.class,
+        Collections.singletonList("-Dtestng.script.selection.enabled=false"),
+        Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", argument));
+  }
+
+  @Test
   public void cyclicFailureCausesAreReportedOnce() throws IOException {
     TestNGException failure =
         new TestNGException("outer") {

@@ -113,6 +113,7 @@ public class XmlSuiteTest extends SimpleBaseTest {
     List<XmlSuite> suites = parser.parseToList();
     XmlSuite xmlsuite = suites.get(0);
     TestNG testNG = create();
+    testNG.setScriptSelectionEnabled(true);
     testNG.setXmlSuites(suites);
     testNG.setUseDefaultListeners(false);
     testNG.run();
@@ -144,6 +145,7 @@ public class XmlSuiteTest extends SimpleBaseTest {
       XmlSuite xmlsuite = suites.get(0);
       assertThat(xmlsuite.getTests().get(0).getMethodSelectors().size()).isEqualTo(0);
       TestNG testNG = create();
+      testNG.setScriptSelectionEnabled(true);
       testNG.setXmlSuites(suites);
       testNG.setUseDefaultListeners(false);
       testNG.run();

@@ -3,6 +3,10 @@ package org.testng.internal.annotations;
 import org.jspecify.annotations.Nullable;
 import org.testng.annotations.ITestOrConfiguration;
 
+/**
+ * The values that {@code @Test} and the configuration annotations share. {@link TestAnnotation},
+ * {@link ConfigurationAnnotation} and {@link BaseBeforeAfter} extend it.
+ */
 public class TestOrConfiguration extends BaseAnnotation implements ITestOrConfiguration {
 
   private String[] m_groups = {};
