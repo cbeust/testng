@@ -6,7 +6,6 @@ import static org.testng.internal.Utils.isStringEmpty;
 import static org.testng.internal.Utils.isStringNotEmpty;
 
 import java.io.File;
-import java.io.IOException;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -211,6 +210,7 @@ public class TestNG {
       new org.testng.internal.ExitCodeListener();
   private @Nullable ExitCode exitCode;
   private boolean runFailed;
+  private boolean childSuiteParsingFailed;
   private final Map<Class<? extends IExecutionVisualiser>, IExecutionVisualiser>
       m_executionVisualisers = new LinkedHashMap<>();
 
@@ -265,8 +265,8 @@ public class TestNG {
   /**
    * Returns the exit status of the run.
    *
-   * <p>The status is 1 when {@link #run()} threw a {@link TestNGException}, whatever else the run
-   * did.
+   * <p>The status is 1 when {@link #run()} threw a {@link TestNGException}, except when parsing a
+   * child suite of the only requested suite fails before any tests run. That case returns 8.
    *
    * <p>Otherwise, the status is 8 when the run has no test results, not even skipped ones. This
    * method checks that before the values below, so 8 hides all of them.
@@ -286,10 +286,11 @@ public class TestNG {
    *     finished and did not record a failure.
    */
   public int getStatus() {
-    if (runFailed) {
+    boolean noTestsFound = exitCodeListener.noTestsFound();
+    if (runFailed && !(childSuiteParsingFailed && noTestsFound)) {
       return ExitCode.FAILED;
     }
-    if (exitCodeListener.noTestsFound()) {
+    if (noTestsFound) {
       return ExitCode.HAS_NO_TEST;
     }
     return requireExitCode().getExitCode();
@@ -381,21 +382,43 @@ public class TestNG {
         continue;
       }
       for (String suiteFile : s.getSuiteFiles()) {
+        String fileNameToUse = s.getFileName();
+        boolean parsingChildDirectly = fileNameToUse == null || fileNameToUse.trim().isEmpty();
+        if (parsingChildDirectly) {
+          fileNameToUse = suiteFile;
+        }
+        Parser parser = new Parser(fileNameToUse);
+        parser.setPostProcessor(processor);
         try {
-          String fileNameToUse = s.getFileName();
-          if (fileNameToUse == null || fileNameToUse.trim().isEmpty()) {
-            fileNameToUse = suiteFile;
-          }
-          Collection<XmlSuite> childSuites = Parser.parse(fileNameToUse, processor);
+          Collection<XmlSuite> childSuites = parser.parse();
           for (XmlSuite cSuite : childSuites) {
             cSuite.setParentSuite(s);
             s.getChildSuites().add(cSuite);
           }
-        } catch (IOException e) {
-          e.printStackTrace(System.out);
+        } catch (Exception e) {
+          childSuiteParsingFailed =
+              isOnlyRequestedSuite(m_suites.size())
+                  && (parsingChildDirectly || parser.lastParseFailedInChildSuite());
+          throw new TestNGException("Failed to parse suite: " + fileNameToUse, e);
         }
       }
     }
+  }
+
+  /**
+   * Whether the given suites are the only suite of the run.
+   *
+   * <p>The command line classes, methods and packages add a suite after the given suites are
+   * parsed, so any of them makes a second requested suite.
+   *
+   * @param requestedSuiteCount the number of suites given as files or as {@link XmlSuite} objects.
+   * @return true when that is one suite and no command line selection adds another.
+   */
+  private boolean isOnlyRequestedSuite(int requestedSuiteCount) {
+    return requestedSuiteCount == 1
+        && m_commandLineTestClasses == null
+        && m_commandLineMethods == null
+        && m_commandLineTestPackages.isEmpty();
   }
 
   private OverrideProcessor getProcessor() {
@@ -406,15 +429,18 @@ public class TestNG {
     if (LOGGER.isDebugEnabled()) {
       LOGGER.debug("suiteXmlPath: \"" + suitePath + "\"");
     }
+    Parser parser = new Parser(suitePath);
+    parser.setPostProcessor(getProcessor());
     try {
-      return Parser.parse(suitePath, getProcessor());
-    } catch (IOException e) {
-      throw new TestNGException("Failed to parse suite: " + suitePath, e);
+      return parser.parse();
     } catch (Exception ex) {
       // The parser can wrap the real error, for example a YAML error. Find the deepest cause.
       Throwable t = ex;
       while (t.getCause() != null) {
         t = t.getCause();
+      }
+      if (isOnlyRequestedSuite(m_stringSuites.size()) && parser.lastParseFailedInChildSuite()) {
+        childSuiteParsingFailed = true;
       }
       if (t instanceof TestNGException) {
         throw (TestNGException) t;
@@ -467,6 +493,15 @@ public class TestNG {
     }
     isSuiteInitialized = true;
 
+    try {
+      initializeSuitesAndJarFileOnce();
+    } catch (RuntimeException e) {
+      isSuiteInitialized = false;
+      throw e;
+    }
+  }
+
+  private void initializeSuitesAndJarFileOnce() {
     if (!m_suites.isEmpty()) {
       parseSuiteFiles(); // parse the <suite-file> tags, if any
       return;
@@ -1507,6 +1542,7 @@ public class TestNG {
   public void run() {
     runFailed = false;
     boolean ownScriptSelectionSnapshot = false;
+    childSuiteParsingFailed = false;
     try {
       ownScriptSelectionSnapshot = m_configuration.beginScriptSelection();
       initializeEverything();
@@ -2162,9 +2198,10 @@ public class TestNG {
    * Prints a failure that {@link #run()} threw.
    *
    * <p>{@link #run()} records a {@link TestNGException} before it throws it. After that, {@link
-   * #getStatus()} returns 1, and {@link #hasFailure()} returns {@code true}. {@link #hasSkip()} and
-   * {@link #hasFailureWithinSuccessPercentage()} return {@code false}. This method does not change
-   * the status.
+   * #getStatus()} returns 8 when the only requested suite has an unreadable child suite and no
+   * tests ran, or 1 otherwise. {@link #hasFailure()} returns {@code true}, while {@link #hasSkip()}
+   * and {@link #hasFailureWithinSuccessPercentage()} return {@code false}. This method does not
+   * change the status.
    *
    * <p>This method logs the message. The logged message appears only when an SLF4J provider is on
    * the class path. It also prints to standard error. At a verbose level above 1, it prints the
